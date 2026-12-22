@@ -1,0 +1,21 @@
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Node / Vue
+node_modules/
+dist/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local data (config, sqlite, downloaded components)
+*.sqlite
+*.sqlite-journal
+exiftool/
+
+# Local design docs (not published)
+docs/
