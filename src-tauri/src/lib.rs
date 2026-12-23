@@ -299,6 +299,15 @@ struct DirEntry {
 /// Immediate subdirectories of a folder, for the navigation tree.
 #[tauri::command]
 fn list_dirs(path: String) -> Vec<DirEntry> {
+    if path == "thispc://" {
+        return list_drives();
+    }
+    if path == "network://" {
+        return list_network();
+    }
+    if path == "linux://" {
+        return list_wsl();
+    }
     let mut dirs = Vec::new();
     let Ok(entries) = std::fs::read_dir(&path) else {
         return dirs;
