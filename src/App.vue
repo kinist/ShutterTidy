@@ -191,6 +191,14 @@ const previewSrc = computed(() =>
 );
 const previewFailed = ref(false);
 
+async function goToFolder() {
+  const target = folder.value.trim();
+  if (!target) return;
+  folder.value = target;
+  await expandTo(target);
+  await scan(false);
+}
+
 async function pickFolder() {
   const selected = await open({ directory: true, multiple: false });
   if (typeof selected === "string") {
@@ -347,7 +355,7 @@ function formatSize(bytes: number): string {
       <button :disabled="!folder || scanning" @click="scan(true)">
         {{ t("toolbar.forceRescan") }}
       </button>
-      <span class="folder" :title="folder">{{ folder }}</span>
+      <input class="folder-input" v-model="folder" :placeholder="t('toolbar.pathPlaceholder')" @keyup.enter="goToFolder" />
     </header>
 
     <main class="main">
@@ -491,7 +499,7 @@ function formatSize(bytes: number): string {
   display: flex; align-items: center; gap: 14px; padding: 10px 14px;
   background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
 }
-.toolbar .folder { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toolbar .folder-input { flex: 1; min-width: 120px; font-family: Consolas, monospace; font-size: 12px; }
 .template { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .template input { width: 260px; font-family: Consolas, "Cascadia Mono", monospace; }
 .main { flex: 1; display: flex; gap: 10px; min-height: 0; }

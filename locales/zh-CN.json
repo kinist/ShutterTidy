@@ -9,7 +9,8 @@
     "forceRescan": "强制重扫",
     "template": "命名模板",
     "execute": "执行改名",
-    "undo": "撤销"
+    "undo": "撤销",
+    "pathPlaceholder": "输入目录路径，如 \\\\NAS\\Photos，回车打开"
   },
   "table": {
     "originalName": "原文件名",
