@@ -341,11 +341,19 @@ fn list_roots() -> Vec<DirEntry> {
         .or_else(|| std::env::var_os("HOME"))
         .map(std::path::PathBuf::from);
     if let Some(home) = home {
+        roots.push(DirEntry {
+            name: "主文件夹".into(),
+            path: home.to_string_lossy().into_owned(),
+            has_children: true,
+            kind: "home".into(),
+        });
         for (label, sub, kind) in [
             ("桌面", "Desktop", "desktop"),
-            ("文档", "Documents", "documents"),
             ("图片", "Pictures", "pictures"),
+            ("视频", "Videos", "videos"),
+            ("文档", "Documents", "documents"),
             ("下载", "Downloads", "downloads"),
+            ("音乐", "Music", "music"),
         ] {
             let path = home.join(sub);
             if path.is_dir() {

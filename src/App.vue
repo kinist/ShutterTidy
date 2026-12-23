@@ -125,6 +125,12 @@ const ICONS: Record<string, string> = {
     '<svg viewBox="0 0 24 24" fill="none" stroke="#4a9eff" stroke-width="1.8"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>',
   pictures:
     '<svg viewBox="0 0 24 24" fill="none" stroke="#2fbf71" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M3 17l5-4 4 3 4-4 5 5"/></svg>',
+  home:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="#e08a3c" stroke-width="1.8"><path d="M4 11l8-7 8 7M6 9v11h12V9"/></svg>',
+  videos:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="#9b59d0" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z" fill="#9b59d0"/></svg>',
+  music:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="#e05a7a" stroke-width="1.8"><path d="M9 18V6l10-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/></svg>',
   downloads:
     '<svg viewBox="0 0 24 24" fill="none" stroke="#4a9eff" stroke-width="1.8"><path d="M12 3v11M7 10l5 5 5-5M4 20h16"/></svg>',
 };
