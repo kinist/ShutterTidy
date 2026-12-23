@@ -1,4 +1,8 @@
+mod exiftool;
+
+use chrono::{Local, TimeZone};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::path::Path;
 use walkdir::WalkDir;
 
@@ -32,6 +36,68 @@ struct ScannedFile {
     name: String,
     size: u64,
     extension: String,
+    /// Wall-clock taken time "YYYY-MM-DD HH:MM:SS" when known.
+    taken_at: Option<String>,
+    /// UTC offset like "+08:00" when EXIF carries one.
+    timezone: Option<String>,
+    /// "exif" | "filename" | "modified"
+    time_source: String,
+    make: Option<String>,
+    model: Option<String>,
+    width: Option<u64>,
+    height: Option<u64>,
+    gps_lat: Option<f64>,
+    gps_lon: Option<f64>,
+}
+
+
+/// Parse a taken time out of WeChat / screenshot style file names.
+/// Returns wall-clock "YYYY-MM-DD HH:MM:SS" in local time.
+fn time_from_filename(name: &str) -> Option<String> {
+    let stem = name.rsplit('.').nth(1).unwrap_or(name);
+    // mmexport<13-digit ms>, wx_camera_<ms>, microMsg.<ms>
+    for prefix in ["mmexport", "wx_camera_", "microMsg."] {
+        if let Some(rest) = stem.strip_prefix(prefix) {
+            let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if digits.len() >= 13 {
+                if let Ok(ms) = digits[..13].parse::<i64>() {
+                    if let Some(dt) = Local.timestamp_millis_opt(ms).single() {
+                        return Some(dt.format("%Y-%m-%d %H:%M:%S").to_string());
+                    }
+                }
+            }
+        }
+    }
+    // 微信图片_YYYYMMDDHHMMSS, Screenshot_YYYYMMDD-HHMMSS, IMG_YYYYMMDD_HHMMSS ...
+    let digits: Vec<char> = stem.chars().filter(|c| c.is_ascii_digit()).collect();
+    if digits.len() >= 14 {
+        let d: String = digits[..14].iter().collect();
+        let (y, mo, da) = (&d[0..4], &d[4..6], &d[6..8]);
+        let (h, mi, se) = (&d[8..10], &d[10..12], &d[12..14]);
+        let valid = (1990..=2100).contains(&y.parse::<i32>().unwrap_or(0))
+            && (1..=12).contains(&mo.parse::<u32>().unwrap_or(0))
+            && (1..=31).contains(&da.parse::<u32>().unwrap_or(0))
+            && h.parse::<u32>().unwrap_or(99) < 24
+            && mi.parse::<u32>().unwrap_or(99) < 60
+            && se.parse::<u32>().unwrap_or(99) < 60;
+        if valid && (stem.contains('微') || stem.to_lowercase().contains("screenshot")
+            || stem.starts_with("IMG") || stem.starts_with("VID")
+            || stem.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false))
+        {
+            return Some(format!("{}-{}-{} {}:{}:{}", y, mo, da, h, mi, se));
+        }
+    }
+    None
+}
+
+/// EXIF "YYYY:MM:DD HH:MM:SS" -> "YYYY-MM-DD HH:MM:SS"
+fn normalize_exif_time(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    if raw.len() >= 19 && raw.as_bytes().get(4) == Some(&b':') {
+        Some(format!("{}-{}-{} {}", &raw[0..4], &raw[5..7], &raw[8..10], &raw[11..19]))
+    } else {
+        None
+    }
 }
 
 /// Scan a folder for supported photo/video files.
@@ -67,11 +133,66 @@ fn scan_folder(path: String, include_subfolders: bool, force_rescan: bool) -> Ve
             name: entry.file_name().to_string_lossy().into_owned(),
             size,
             extension,
+            taken_at: None,
+            timezone: None,
+            time_source: "modified".to_string(),
+            make: None,
+            model: None,
+            width: None,
+            height: None,
+            gps_lat: None,
+            gps_lon: None,
         });
     }
 
     files.sort_by(|a, b| a.path.cmp(&b.path));
+    fill_metadata(&mut files);
     files
+}
+
+/// Fill taken time / camera / GPS from ExifTool, falling back to
+/// filename time, then file modified time (priority chain from the spec).
+fn fill_metadata(files: &mut [ScannedFile]) {
+    let paths: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
+    let mut by_path: HashMap<String, serde_json::Value> = HashMap::new();
+    if let Some(mut tool) = exiftool::ExifTool::start() {
+        for chunk in paths.chunks(200) {
+            for item in tool.read_metadata(chunk) {
+                if let Some(source) = item.get("SourceFile").and_then(|v| v.as_str()) {
+                    by_path.insert(source.replace('\\', "/"), item);
+                }
+            }
+        }
+    }
+
+    for file in files.iter_mut() {
+        let meta = by_path.get(&file.path.replace('\\', "/"));
+        let get_str = |key: &str| {
+            meta.and_then(|m| m.get(key)).and_then(|v| v.as_str()).map(|s| s.to_string())
+        };
+        file.make = get_str("Make");
+        file.model = get_str("Model");
+        file.width = meta.and_then(|m| m.get("ImageWidth")).and_then(|v| v.as_u64());
+        file.height = meta.and_then(|m| m.get("ImageHeight")).and_then(|v| v.as_u64());
+        file.gps_lat = meta.and_then(|m| m.get("GPSLatitude")).and_then(|v| v.as_f64());
+        file.gps_lon = meta.and_then(|m| m.get("GPSLongitude")).and_then(|v| v.as_f64());
+        file.timezone = get_str("OffsetTimeOriginal");
+
+        let exif_time = get_str("DateTimeOriginal")
+            .or_else(|| get_str("CreateDate"))
+            .or_else(|| get_str("MediaCreateDate"))
+            .and_then(|raw| normalize_exif_time(&raw));
+        if let Some(t) = exif_time {
+            file.taken_at = Some(t);
+            file.time_source = "exif".to_string();
+        } else if let Some(t) = time_from_filename(&file.name) {
+            file.taken_at = Some(t);
+            file.time_source = "filename".to_string();
+        } else if let Some(raw) = get_str("FileModifyDate") {
+            file.taken_at = normalize_exif_time(&raw);
+            file.time_source = "modified".to_string();
+        }
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

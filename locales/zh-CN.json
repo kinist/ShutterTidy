@@ -1,5 +1,7 @@
 {
-  "app": { "title": "ShutterTidy 照片整理" },
+  "app": {
+    "title": "ShutterTidy 照片整理"
+  },
   "toolbar": {
     "openFolder": "选择文件夹",
     "includeSubfolders": "包含子文件夹",
@@ -18,10 +20,23 @@
     "status": "状态",
     "size": "大小"
   },
-  "panel": { "details": "详情", "map": "地图" },
+  "panel": {
+    "details": "详情",
+    "map": "地图"
+  },
   "status": {
     "ready": "就绪",
     "scanning": "扫描中…",
     "total": "共 {count} 个文件"
+  },
+  "source": {
+    "exif": "EXIF",
+    "filename": "文件名",
+    "modified": "修改时间"
+  },
+  "fileStatus": {
+    "ready": "待改名",
+    "conforming": "已符合",
+    "noTime": "无时间"
   }
 }

@@ -11,6 +11,15 @@ interface ScannedFile {
   name: string;
   size: number;
   extension: string;
+  takenAt: string | null;
+  timezone: string | null;
+  timeSource: "exif" | "filename" | "modified";
+  make: string | null;
+  model: string | null;
+  width: number | null;
+  height: number | null;
+  gpsLat: number | null;
+  gpsLon: number | null;
 }
 
 const folder = ref<string>("");
@@ -40,6 +49,32 @@ async function scan(force: boolean) {
   } finally {
     scanning.value = false;
   }
+}
+
+function previewName(f: ScannedFile): string {
+  if (!f.takenAt) return "";
+  const [date, time] = f.takenAt.split(" ");
+  const [YYYY, MM, DD] = date.split("-");
+  const [hh, mm, ss] = time.split(":");
+  const vars: Record<string, string> = {
+    YYYY, MM, DD, hh, mm, ss,
+    date: `${YYYY}${MM}${DD}`,
+    time: `${hh}${mm}${ss}`,
+    make: f.make ?? "",
+    model: f.model ?? "",
+    name: f.name.replace(/\.[^.]+$/, ""),
+    width: f.width?.toString() ?? "",
+    height: f.height?.toString() ?? "",
+    type: ["mp4", "mov", "m4v", "mkv", "avi", "3gp", "mts"].includes(f.extension) ? "VID" : "IMG",
+  };
+  let out = template.value.replace(/\{(\w+)\}/g, (_, key) => vars[key] ?? "");
+  out = out.replace(/([_-])\1+/g, "$1").replace(/^[_-]+|[_-]+$/g, "");
+  return `${out}.${f.extension}`;
+}
+
+function fileStatus(f: ScannedFile): string {
+  if (!f.takenAt) return t("fileStatus.noTime");
+  return previewName(f) === f.name ? t("fileStatus.conforming") : t("fileStatus.ready");
 }
 
 function formatSize(bytes: number): string {
@@ -94,11 +129,11 @@ function formatSize(bytes: number): string {
             <tr v-for="f in files" :key="f.path">
               <td><input type="checkbox" checked /></td>
               <td>{{ f.name }}</td>
-              <td></td>
-              <td></td>
-              <td></td>
-              <td></td>
-              <td></td>
+              <td class="new-name">{{ previewName(f) }}</td>
+              <td>{{ f.takenAt ?? "" }}</td>
+              <td>{{ f.timezone ?? "" }}</td>
+              <td>{{ t(`source.${f.timeSource}`) }}</td>
+              <td>{{ fileStatus(f) }}</td>
               <td>{{ formatSize(f.size) }}</td>
             </tr>
           </tbody>
@@ -156,6 +191,7 @@ thead th {
   font-weight: 600; font-size: 12px; letter-spacing: 0.04em;
 }
 tbody tr:hover { background: var(--accent-soft); }
+.new-name { color: var(--accent); font-family: Consolas, "Cascadia Mono", monospace; }
 .right {
   width: 320px; background: var(--panel); border: 1px solid var(--border);
   border-radius: var(--radius); display: flex; flex-direction: column; overflow: hidden;
