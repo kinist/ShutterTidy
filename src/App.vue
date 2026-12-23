@@ -43,6 +43,48 @@ onMounted(async () => {
   );
 });
 const activePanel = ref<"details" | "map">("details");
+const leftWidth = ref(240);
+const rightWidth = ref(320);
+const colWidths = ref<Record<string, number>>({
+  check: 36, name: 220, newName: 190, takenAt: 150,
+  timezone: 70, source: 80, status: 80, size: 90,
+});
+
+function startPanelDrag(side: "left" | "right", event: MouseEvent) {
+  const startX = event.clientX;
+  const startWidth = side === "left" ? leftWidth.value : rightWidth.value;
+  const onMove = (e: MouseEvent) => {
+    const delta = e.clientX - startX;
+    if (side === "left") {
+      leftWidth.value = Math.min(480, Math.max(140, startWidth + delta));
+    } else {
+      rightWidth.value = Math.min(560, Math.max(180, startWidth - delta));
+    }
+  };
+  const onUp = () => {
+    window.removeEventListener("mousemove", onMove);
+    window.removeEventListener("mouseup", onUp);
+  };
+  window.addEventListener("mousemove", onMove);
+  window.addEventListener("mouseup", onUp);
+  event.preventDefault();
+}
+
+function startColDrag(key: string, event: MouseEvent) {
+  const startX = event.clientX;
+  const startWidth = colWidths.value[key];
+  const onMove = (e: MouseEvent) => {
+    colWidths.value[key] = Math.max(40, startWidth + e.clientX - startX);
+  };
+  const onUp = () => {
+    window.removeEventListener("mousemove", onMove);
+    window.removeEventListener("mouseup", onUp);
+  };
+  window.addEventListener("mousemove", onMove);
+  window.addEventListener("mouseup", onUp);
+  event.preventDefault();
+  event.stopPropagation();
+}
 
 async function pickFolder() {
   const selected = await open({ directory: true, multiple: false });
@@ -130,23 +172,28 @@ function formatSize(bytes: number): string {
     </header>
 
     <main class="main">
-      <aside class="left">
+      <aside class="left" :style="{ width: `${leftWidth}px` }">
         <div class="tree">{{ folder || "—" }}</div>
         <div class="preview"></div>
       </aside>
 
+      <div class="splitter" @mousedown="startPanelDrag('left', $event)"></div>
+
       <section class="center">
         <table>
+          <colgroup>
+            <col v-for="(w, key) in colWidths" :key="key" :style="{ width: `${w}px` }" />
+          </colgroup>
           <thead>
             <tr>
-              <th><input type="checkbox" /></th>
-              <th>{{ t("table.originalName") }}</th>
-              <th>{{ t("table.newName") }}</th>
-              <th>{{ t("table.takenAt") }}</th>
-              <th>{{ t("table.timezone") }}</th>
-              <th>{{ t("table.source") }}</th>
-              <th>{{ t("table.status") }}</th>
-              <th>{{ t("table.size") }}</th>
+              <th><input type="checkbox" /><span class="col-handle" @mousedown="startColDrag('check', $event)"></span></th>
+              <th>{{ t("table.originalName") }}<span class="col-handle" @mousedown="startColDrag('name', $event)"></span></th>
+              <th>{{ t("table.newName") }}<span class="col-handle" @mousedown="startColDrag('newName', $event)"></span></th>
+              <th>{{ t("table.takenAt") }}<span class="col-handle" @mousedown="startColDrag('takenAt', $event)"></span></th>
+              <th>{{ t("table.timezone") }}<span class="col-handle" @mousedown="startColDrag('timezone', $event)"></span></th>
+              <th>{{ t("table.source") }}<span class="col-handle" @mousedown="startColDrag('source', $event)"></span></th>
+              <th>{{ t("table.status") }}<span class="col-handle" @mousedown="startColDrag('status', $event)"></span></th>
+              <th>{{ t("table.size") }}<span class="col-handle" @mousedown="startColDrag('size', $event)"></span></th>
             </tr>
           </thead>
           <tbody>
@@ -164,7 +211,9 @@ function formatSize(bytes: number): string {
         </table>
       </section>
 
-      <aside class="right">
+      <div class="splitter" @mousedown="startPanelDrag('right', $event)"></div>
+
+      <aside class="right" :style="{ width: `${rightWidth}px` }">
         <div class="tabs">
           <button :class="{ active: activePanel === 'details' }" @click="activePanel = 'details'">
             {{ t("panel.details") }}
@@ -211,7 +260,7 @@ function formatSize(bytes: number): string {
 .template input { width: 260px; font-family: Consolas, "Cascadia Mono", monospace; }
 .main { flex: 1; display: flex; gap: 10px; min-height: 0; }
 .left {
-  width: 240px; background: var(--panel); border: 1px solid var(--border);
+  flex: none; background: var(--panel); border: 1px solid var(--border);
   border-radius: var(--radius); display: flex; flex-direction: column; overflow: hidden;
 }
 .left .tree { flex: 1; padding: 12px; overflow: auto; color: var(--muted); word-break: break-all; }
@@ -220,7 +269,16 @@ function formatSize(bytes: number): string {
   flex: 1; overflow: auto; background: var(--panel);
   border: 1px solid var(--border); border-radius: var(--radius);
 }
-table { border-collapse: collapse; width: 100%; }
+table { border-collapse: collapse; table-layout: fixed; }
+.splitter { flex: none; width: 6px; margin: 0 -8px; cursor: col-resize; z-index: 2; }
+.splitter:hover { background: var(--accent-soft); }
+th { position: relative; overflow: hidden; text-overflow: ellipsis; }
+td { overflow: hidden; text-overflow: ellipsis; }
+.col-handle {
+  position: absolute; right: 0; top: 0; width: 6px; height: 100%;
+  cursor: col-resize;
+}
+.col-handle:hover { background: var(--accent); }
 th, td { padding: 7px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
 thead th {
   position: sticky; top: 0; background: var(--panel-2); color: var(--muted);
@@ -229,7 +287,7 @@ thead th {
 tbody tr:hover { background: var(--accent-soft); }
 .new-name { color: var(--accent); font-family: Consolas, "Cascadia Mono", monospace; }
 .right {
-  width: 320px; background: var(--panel); border: 1px solid var(--border);
+  flex: none; background: var(--panel); border: 1px solid var(--border);
   border-radius: var(--radius); display: flex; flex-direction: column; overflow: hidden;
 }
 .tabs { display: flex; padding: 6px; gap: 6px; }
