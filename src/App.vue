@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { onMounted } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -49,6 +49,7 @@ const detailLoading = ref(false);
 
 async function selectFile(f: ScannedFile) {
   selected.value = f;
+  previewFailed.value = false;
   detailRows.value = [];
   detailLoading.value = true;
   try {
@@ -102,10 +103,77 @@ function startColDrag(key: string, event: MouseEvent) {
   event.stopPropagation();
 }
 
+interface DirNode {
+  name: string;
+  path: string;
+  hasChildren: boolean;
+  depth: number;
+  expanded: boolean;
+  loaded: boolean;
+}
+
+const treeRoot = ref("");
+const treeNodes = ref<DirNode[]>([]);
+
+async function loadChildren(node: DirNode): Promise<DirNode[]> {
+  const dirs = await invoke<{ name: string; path: string; hasChildren: boolean }[]>(
+    "list_dirs",
+    { path: node.path },
+  );
+  return dirs.map((d) => ({
+    ...d,
+    depth: node.depth + 1,
+    expanded: false,
+    loaded: false,
+  }));
+}
+
+async function initTree(root: string) {
+  treeRoot.value = root;
+  const rootNode: DirNode = {
+    name: root,
+    path: root,
+    hasChildren: true,
+    depth: 0,
+    expanded: true,
+    loaded: true,
+  };
+  treeNodes.value = [rootNode, ...(await loadChildren(rootNode))];
+}
+
+async function toggleNode(node: DirNode) {
+  const index = treeNodes.value.indexOf(node);
+  if (node.expanded) {
+    // collapse: drop all deeper nodes until same-or-shallower depth
+    let end = index + 1;
+    while (end < treeNodes.value.length && treeNodes.value[end].depth > node.depth) {
+      end++;
+    }
+    treeNodes.value.splice(index + 1, end - index - 1);
+    node.expanded = false;
+  } else {
+    const children = await loadChildren(node);
+    treeNodes.value.splice(index + 1, 0, ...children);
+    node.expanded = true;
+    node.loaded = true;
+  }
+}
+
+async function openNode(node: DirNode) {
+  folder.value = node.path;
+  await scan(false);
+}
+
+const previewSrc = computed(() =>
+  selected.value ? convertFileSrc(selected.value.path) : "",
+);
+const previewFailed = ref(false);
+
 async function pickFolder() {
   const selected = await open({ directory: true, multiple: false });
   if (typeof selected === "string") {
     folder.value = selected;
+    await initTree(selected);
     await scan(false);
   }
 }
@@ -190,8 +258,32 @@ function formatSize(bytes: number): string {
 
     <main class="main">
       <aside class="left" :style="{ width: `${leftWidth}px` }">
-        <div class="tree">{{ folder || "—" }}</div>
-        <div class="preview"></div>
+        <div class="tree">
+          <div
+            v-for="node in treeNodes"
+            :key="node.path"
+            class="tree-node"
+            :class="{ active: folder === node.path }"
+            :style="{ paddingLeft: `${8 + node.depth * 16}px` }"
+            :title="node.path"
+            @click="openNode(node)"
+          >
+            <span
+              class="tree-arrow"
+              @click.stop="node.hasChildren && toggleNode(node)"
+            >{{ node.hasChildren ? (node.expanded ? "▾" : "▸") : "" }}</span>
+            <span class="tree-name">{{ node.depth === 0 ? node.path : node.name }}</span>
+          </div>
+        </div>
+        <div class="preview">
+          <img
+            v-if="selected && !previewFailed"
+            :key="selected.path"
+            :src="previewSrc"
+            @error="previewFailed = true"
+          />
+          <p v-else class="hint">{{ selected ? selected.name : t("panel.selectHint") }}</p>
+        </div>
       </aside>
 
       <div class="splitter" @mousedown="startPanelDrag('left', $event)"></div>
@@ -297,8 +389,21 @@ function formatSize(bytes: number): string {
   flex: none; background: var(--panel); border: 1px solid var(--border);
   border-radius: var(--radius); display: flex; flex-direction: column; overflow: hidden;
 }
-.left .tree { flex: 1; padding: 12px; overflow: auto; color: var(--muted); word-break: break-all; }
-.left .preview { height: 200px; border-top: 1px solid var(--border); background: var(--panel-2); }
+.left .tree { flex: 1; padding: 6px 0; overflow: auto; }
+.tree-node {
+  display: flex; align-items: center; gap: 4px; padding: 4px 8px;
+  cursor: pointer; white-space: nowrap; border-radius: 6px; margin: 0 4px;
+}
+.tree-node:hover { background: var(--accent-soft); }
+.tree-node.active { background: var(--accent-soft); color: var(--accent); }
+.tree-arrow { flex: none; width: 14px; text-align: center; color: var(--muted); font-size: 11px; }
+.tree-name { overflow: hidden; text-overflow: ellipsis; }
+.left .preview {
+  height: 220px; flex: none; border-top: 1px solid var(--border);
+  background: var(--panel-2); display: flex; align-items: center; justify-content: center;
+  overflow: hidden;
+}
+.left .preview img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .center {
   flex: 1; overflow: auto; background: var(--panel);
   border: 1px solid var(--border); border-radius: var(--radius);

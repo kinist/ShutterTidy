@@ -276,11 +276,54 @@ async fn read_detail(path: String) -> Vec<(String, String)> {
     .unwrap_or_default()
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DirEntry {
+    name: String,
+    path: String,
+    has_children: bool,
+}
+
+/// Immediate subdirectories of a folder, for the navigation tree.
+#[tauri::command]
+fn list_dirs(path: String) -> Vec<DirEntry> {
+    let mut dirs = Vec::new();
+    let Ok(entries) = std::fs::read_dir(&path) else {
+        return dirs;
+    };
+    for entry in entries.filter_map(|e| e.ok()) {
+        let Ok(file_type) = entry.file_type() else { continue };
+        if !file_type.is_dir() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') || name == "@eaDir" {
+            continue;
+        }
+        let child_path = entry.path();
+        let has_children = std::fs::read_dir(&child_path)
+            .map(|mut it| {
+                it.any(|e| {
+                    e.map(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+                        .unwrap_or(false)
+                })
+            })
+            .unwrap_or(false);
+        dirs.push(DirEntry {
+            name,
+            path: child_path.to_string_lossy().into_owned(),
+            has_children,
+        });
+    }
+    dirs.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    dirs
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![scan_folder, read_detail])
+        .invoke_handler(tauri::generate_handler![scan_folder, read_detail, list_dirs])
         .run(tauri::generate_context!())
         .expect("error while running ShutterTidy");
 }
