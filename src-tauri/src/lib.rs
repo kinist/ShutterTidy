@@ -300,6 +300,46 @@ struct DirEntry {
 #[tauri::command]
 fn list_dirs(path: String) -> Vec<DirEntry> {
     let mut dirs = Vec::new();
+    // XnView-style: the Desktop node also carries the shell shortcuts
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(std::path::PathBuf::from);
+    if let Some(home) = &home {
+        if std::path::Path::new(&path) == home.join("Desktop").as_path() {
+            dirs.push(DirEntry {
+                name: "主文件夹".into(),
+                path: home.to_string_lossy().into_owned(),
+                has_children: true,
+                kind: "home".into(),
+            });
+            for (label, sub, kind) in [
+                ("图片", "Pictures", "pictures"),
+                ("视频", "Videos", "videos"),
+                ("文档", "Documents", "documents"),
+                ("下载", "Downloads", "downloads"),
+                ("音乐", "Music", "music"),
+            ] {
+                let p = home.join(sub);
+                if p.is_dir() {
+                    dirs.push(DirEntry {
+                        name: label.into(),
+                        path: p.to_string_lossy().into_owned(),
+                        has_children: true,
+                        kind: kind.into(),
+                    });
+                }
+            }
+            dirs.push(DirEntry {
+                name: "此电脑".into(),
+                path: "thispc://".into(),
+                has_children: true,
+                kind: "thispc".into(),
+            });
+        }
+    }
+    if path == "thispc://" {
+        return list_drives();
+    }
     let Ok(entries) = std::fs::read_dir(&path) else {
         return dirs;
     };
@@ -332,40 +372,8 @@ fn list_dirs(path: String) -> Vec<DirEntry> {
     dirs
 }
 
-/// Tree roots: quick access folders, then drive letters on Windows,
-/// / and /Volumes on macOS.
-#[tauri::command]
-fn list_roots() -> Vec<DirEntry> {
+fn list_drives() -> Vec<DirEntry> {
     let mut roots = Vec::new();
-    let home = std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .map(std::path::PathBuf::from);
-    if let Some(home) = home {
-        roots.push(DirEntry {
-            name: "主文件夹".into(),
-            path: home.to_string_lossy().into_owned(),
-            has_children: true,
-            kind: "home".into(),
-        });
-        for (label, sub, kind) in [
-            ("桌面", "Desktop", "desktop"),
-            ("图片", "Pictures", "pictures"),
-            ("视频", "Videos", "videos"),
-            ("文档", "Documents", "documents"),
-            ("下载", "Downloads", "downloads"),
-            ("音乐", "Music", "music"),
-        ] {
-            let path = home.join(sub);
-            if path.is_dir() {
-                roots.push(DirEntry {
-                    name: label.into(),
-                    path: path.to_string_lossy().into_owned(),
-                    has_children: true,
-                    kind: kind.into(),
-                });
-            }
-        }
-    }
     #[cfg(windows)]
     {
         for letter in b'A'..=b'Z' {
@@ -398,6 +406,24 @@ fn list_roots() -> Vec<DirEntry> {
         }
     }
     roots
+}
+
+/// Tree root is the Desktop, like Explorer / XnView: expanding it shows
+/// the shell shortcuts, This PC, and the folders sitting on the desktop.
+#[tauri::command]
+fn list_roots() -> Vec<DirEntry> {
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(std::path::PathBuf::from);
+    match home {
+        Some(home) => vec![DirEntry {
+            name: "桌面".into(),
+            path: home.join("Desktop").to_string_lossy().into_owned(),
+            has_children: true,
+            kind: "desktop".into(),
+        }],
+        None => list_drives(),
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

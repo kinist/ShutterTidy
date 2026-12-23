@@ -125,6 +125,8 @@ const ICONS: Record<string, string> = {
     '<svg viewBox="0 0 24 24" fill="none" stroke="#4a9eff" stroke-width="1.8"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>',
   pictures:
     '<svg viewBox="0 0 24 24" fill="none" stroke="#2fbf71" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M3 17l5-4 4 3 4-4 5 5"/></svg>',
+  thispc:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="#4a9eff" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg>',
   home:
     '<svg viewBox="0 0 24 24" fill="none" stroke="#e08a3c" stroke-width="1.8"><path d="M4 11l8-7 8 7M6 9v11h12V9"/></svg>',
   videos:
@@ -155,25 +157,15 @@ async function initTree() {
   const roots = await invoke<{ name: string; path: string; hasChildren: boolean; kind: string }[]>(
     "list_roots",
   );
-  const nodes: DirNode[] = [];
-  let headerShown = "";
-  for (const r of roots) {
-    const section = r.kind === "drive" ? "此电脑" : "快速访问";
-    if (section !== headerShown) {
-      nodes.push({
-        name: section,
-        path: `header:${section}`,
-        hasChildren: false,
-        kind: "header",
-        depth: 0,
-        expanded: false,
-        loaded: true,
-      });
-      headerShown = section;
-    }
-    nodes.push({ ...r, depth: 0, expanded: false, loaded: false });
+  treeNodes.value = roots.map((r) => ({
+    ...r,
+    depth: 0,
+    expanded: false,
+    loaded: false,
+  }));
+  if (treeNodes.value.length === 1) {
+    await toggleNode(treeNodes.value[0]);
   }
-  treeNodes.value = nodes;
 }
 
 onMounted(initTree);
@@ -217,6 +209,10 @@ async function toggleNode(node: DirNode) {
 }
 
 async function openNode(node: DirNode) {
+  if (node.kind === "thispc") {
+    await toggleNode(node);
+    return;
+  }
   folder.value = node.path;
   await scan(false);
 }
