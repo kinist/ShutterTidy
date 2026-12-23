@@ -243,6 +243,43 @@ const previewSrc = computed(() =>
 );
 const previewFailed = ref(false);
 
+const breadcrumbs = computed(() => {
+  const raw = folder.value.trim();
+  if (!raw) return [];
+  const isUnc = raw.startsWith("\\\\");
+  const parts = raw.split(/[\\/]+/).filter(Boolean);
+  const crumbs: { name: string; path: string }[] = [];
+  if (isUnc) {
+    // \\NAS\share\dir
+    let acc = "\\\\" + (parts[0] ?? "");
+    crumbs.push({ name: parts[0] ?? "", path: acc });
+    for (const part of parts.slice(1)) {
+      acc += "\\" + part;
+      crumbs.push({ name: part, path: acc });
+    }
+  } else if (/^[A-Za-z]:$/.test(parts[0] ?? "")) {
+    let acc = parts[0] + "\\";
+    crumbs.push({ name: `本地磁盘 (${parts[0]})`, path: acc });
+    for (const part of parts.slice(1)) {
+      acc = acc.endsWith("\\") ? acc + part : acc + "\\" + part;
+      crumbs.push({ name: part, path: acc });
+    }
+  } else {
+    let acc = raw.startsWith("/") ? "" : "";
+    for (const part of parts) {
+      acc += "/" + part;
+      crumbs.push({ name: part, path: acc });
+    }
+  }
+  return crumbs;
+});
+
+async function openCrumb(path: string) {
+  folder.value = path;
+  await expandTo(path);
+  await scan(false);
+}
+
 async function goToFolder() {
   // Windows "复制为路径" wraps the path in double quotes; strip them
   // so a pasted path works as-is.
@@ -394,16 +431,20 @@ function formatSize(bytes: number): string {
 
     <header class="toolbar">
       <button @click="pickFolder">{{ t("toolbar.openFolder") }}</button>
-      <label class="template">
-        {{ t("toolbar.template") }}
-        <input v-model="template" type="text" spellcheck="false" />
-      </label>
       <button :disabled="!folder || scanning" @click="scan(false)">
         {{ t("toolbar.rescan") }}
       </button>
       <button :disabled="!folder || scanning" @click="scan(true)">
         {{ t("toolbar.forceRescan") }}
       </button>
+      <span class="toolbar-sep"></span>
+      <button disabled>{{ t("menu.execute") }}</button>
+      <button disabled>{{ t("menu.undo") }}</button>
+      <span class="toolbar-sep"></span>
+      <label class="template">
+        {{ t("toolbar.template") }}
+        <input v-model="template" type="text" spellcheck="false" />
+      </label>
       <input class="folder-input" v-model="folder" :placeholder="t('toolbar.pathPlaceholder')" @keyup.enter="goToFolder" />
     </header>
 
@@ -445,6 +486,12 @@ function formatSize(bytes: number): string {
       <div class="splitter" @mousedown="startPanelDrag('left', $event)"></div>
 
       <section class="center">
+        <nav class="breadcrumb">
+          <template v-for="(crumb, i) in breadcrumbs" :key="crumb.path">
+            <span v-if="i > 0" class="crumb-sep">▸</span>
+            <button class="crumb" @click="openCrumb(crumb.path)">{{ crumb.name }}</button>
+          </template>
+        </nav>
         <table>
           <colgroup>
             <col v-for="(w, key) in colWidths" :key="key" :style="{ width: `${w}px` }" />
@@ -553,6 +600,16 @@ function formatSize(bytes: number): string {
   display: flex; align-items: center; gap: 14px; padding: 10px 14px;
   background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
 }
+.toolbar-sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
+.breadcrumb {
+  display: flex; align-items: center; gap: 2px; flex-wrap: wrap;
+  padding: 6px 10px; background: var(--panel);
+  border: 1px solid var(--border); border-radius: var(--radius);
+  margin-bottom: 10px; min-height: 36px;
+}
+.crumb { border: none; background: transparent; padding: 4px 8px; border-radius: 6px; }
+.crumb:hover { background: var(--accent-soft); color: var(--accent); }
+.crumb-sep { color: var(--muted); font-size: 11px; }
 .toolbar .folder-input { flex: 1; min-width: 120px; font-family: Consolas, monospace; font-size: 12px; }
 .template { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .template input { width: 260px; font-family: Consolas, "Cascadia Mono", monospace; }
