@@ -142,6 +142,17 @@ fn scan_folder_blocking(
     force_rescan: bool,
 ) -> ScanResult {
     let _ = force_rescan;
+    // A typed-in path that does not exist (typo, NAS offline) would
+    // otherwise walk zero entries and look like an empty folder.
+    // Surface it in the status bar instead of failing silently.
+    if !Path::new(&path).is_dir() {
+        return ScanResult {
+            files: Vec::new(),
+            exiftool_found: exiftool::is_available(),
+            meta_matched: 0,
+            exif_error: Some(format!("路径不存在或无法访问: {path}")),
+        };
+    }
     let max_depth = if include_subfolders { usize::MAX } else { 1 };
     let mut files = Vec::new();
 

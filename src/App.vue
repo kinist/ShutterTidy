@@ -192,7 +192,9 @@ const previewSrc = computed(() =>
 const previewFailed = ref(false);
 
 async function goToFolder() {
-  const target = folder.value.trim();
+  // Windows "复制为路径" wraps the path in double quotes; strip them
+  // so a pasted path works as-is.
+  const target = folder.value.trim().replace(/^"+|"+$/g, "").trim();
   if (!target) return;
   folder.value = target;
   await expandTo(target);
