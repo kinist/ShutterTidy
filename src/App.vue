@@ -151,7 +151,8 @@ function previewName(f: ScannedFile): string {
   };
   let out = template.value.replace(/\{(\w+)\}/g, (_, key) => vars[key] ?? "");
   out = out.replace(/([_-])\1+/g, "$1").replace(/^[_-]+|[_-]+$/g, "");
-  return `${out}.${f.extension}`;
+  const originalExt = f.name.includes(".") ? f.name.split(".").pop() : f.extension;
+  return `${out}.${originalExt}`;
 }
 
 function fileStatus(f: ScannedFile): string {
