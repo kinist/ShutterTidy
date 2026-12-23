@@ -130,29 +130,45 @@ function formatSize(bytes: number): string {
 </template>
 
 <style scoped>
-.layout { display: flex; flex-direction: column; height: 100vh; }
+.layout { display: flex; flex-direction: column; height: 100vh; padding: 10px; gap: 10px; }
 .toolbar {
-  display: flex; align-items: center; gap: 12px; padding: 8px 12px;
-  background: var(--panel); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 14px; padding: 10px 14px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
 }
 .toolbar .folder { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.template input { width: 260px; }
-.main { flex: 1; display: flex; min-height: 0; }
-.left { width: 240px; border-right: 1px solid var(--border); display: flex; flex-direction: column; }
-.left .tree { flex: 1; padding: 8px; overflow: auto; }
-.left .preview { height: 200px; border-top: 1px solid var(--border); }
-.center { flex: 1; overflow: auto; background: var(--panel); }
+.template { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.template input { width: 260px; font-family: Consolas, "Cascadia Mono", monospace; }
+.main { flex: 1; display: flex; gap: 10px; min-height: 0; }
+.left {
+  width: 240px; background: var(--panel); border: 1px solid var(--border);
+  border-radius: var(--radius); display: flex; flex-direction: column; overflow: hidden;
+}
+.left .tree { flex: 1; padding: 12px; overflow: auto; color: var(--muted); word-break: break-all; }
+.left .preview { height: 200px; border-top: 1px solid var(--border); background: var(--panel-2); }
+.center {
+  flex: 1; overflow: auto; background: var(--panel);
+  border: 1px solid var(--border); border-radius: var(--radius);
+}
 table { border-collapse: collapse; width: 100%; }
-th, td { padding: 4px 8px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
-thead th { position: sticky; top: 0; background: var(--panel); }
-.right { width: 320px; border-left: 1px solid var(--border); display: flex; flex-direction: column; }
-.tabs { display: flex; }
-.tabs button { flex: 1; padding: 6px; background: none; border: none; border-bottom: 2px solid transparent; color: var(--muted); cursor: pointer; }
-.tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
+th, td { padding: 7px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+thead th {
+  position: sticky; top: 0; background: var(--panel-2); color: var(--muted);
+  font-weight: 600; font-size: 12px; letter-spacing: 0.04em;
+}
+tbody tr:hover { background: var(--accent-soft); }
+.right {
+  width: 320px; background: var(--panel); border: 1px solid var(--border);
+  border-radius: var(--radius); display: flex; flex-direction: column; overflow: hidden;
+}
+.tabs { display: flex; padding: 6px; gap: 6px; }
+.tabs button { flex: 1; border: none; background: transparent; color: var(--muted); border-radius: 8px; padding: 6px; }
+.tabs button:hover { color: var(--text); }
+.tabs button.active { background: var(--accent-soft); color: var(--accent); }
 .panel { flex: 1; overflow: auto; }
 .statusbar {
-  display: flex; align-items: center; gap: 16px; padding: 6px 12px;
-  background: var(--panel); border-top: 1px solid var(--border); color: var(--muted);
+  display: flex; align-items: center; gap: 16px; padding: 8px 14px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+  color: var(--muted);
 }
 .spacer { flex: 1; }
 </style>
