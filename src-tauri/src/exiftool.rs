@@ -72,8 +72,6 @@ impl ExifTool {
         let output = Command::new(&self.program)
             .args([
                 "-json",
-                "-charset",
-                "filename=utf8",
                 "-DateTimeOriginal",
                 "-OffsetTimeOriginal",
                 "-SubSecTimeOriginal",
