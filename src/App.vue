@@ -2,6 +2,8 @@
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { onMounted } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
 
 const { t } = useI18n();
@@ -28,6 +30,16 @@ const template = ref("{YYYY}{MM}{DD}_{hh}{mm}{ss}");
 const files = ref<ScannedFile[]>([]);
 const scanning = ref(false);
 const exiftoolFound = ref(true);
+const progress = ref<{ done: number; total: number } | null>(null);
+
+onMounted(async () => {
+  await listen<{ phase: string; done: number; total: number }>(
+    "scan-progress",
+    (event) => {
+      progress.value = { done: event.payload.done, total: event.payload.total };
+    },
+  );
+});
 const activePanel = ref<"details" | "map">("details");
 
 async function pickFolder() {
@@ -41,6 +53,7 @@ async function pickFolder() {
 async function scan(force: boolean) {
   if (!folder.value) return;
   scanning.value = true;
+  progress.value = null;
   try {
     const result = await invoke<{ files: ScannedFile[]; exiftoolFound: boolean }>(
       "scan_folder",
@@ -54,6 +67,7 @@ async function scan(force: boolean) {
     exiftoolFound.value = result.exiftoolFound;
   } finally {
     scanning.value = false;
+    progress.value = null;
   }
 }
 
@@ -161,7 +175,16 @@ function formatSize(bytes: number): string {
     </main>
 
     <footer class="statusbar">
-      <span>{{ scanning ? t("status.scanning") : t("status.ready") }}</span>
+      <span v-if="scanning && progress">
+        {{ t("status.scanningProgress", progress) }}
+      </span>
+      <span v-else>{{ scanning ? t("status.scanning") : t("status.ready") }}</span>
+      <div v-if="scanning" class="progress-track">
+        <div
+          class="progress-bar"
+          :style="{ width: progress && progress.total ? `${(progress.done / progress.total) * 100}%` : '15%' }"
+        ></div>
+      </div>
       <span>{{ t("status.total", { count: files.length }) }}</span>
       <span v-if="!exiftoolFound" class="warn">{{ t("status.exiftoolMissing") }}</span>
       <span class="spacer"></span>
@@ -215,4 +238,9 @@ tbody tr:hover { background: var(--accent-soft); }
 }
 .spacer { flex: 1; }
 .warn { color: #ff9f0a; }
+.progress-track {
+  width: 220px; height: 6px; border-radius: 3px;
+  background: var(--panel-2); border: 1px solid var(--border); overflow: hidden;
+}
+.progress-bar { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.2s; }
 </style>

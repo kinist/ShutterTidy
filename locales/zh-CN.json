@@ -28,7 +28,8 @@
     "ready": "就绪",
     "scanning": "扫描中…",
     "total": "共 {count} 个文件",
-    "exiftoolMissing": "未找到 ExifTool，拍摄时间无法读取"
+    "exiftoolMissing": "未找到 ExifTool，拍摄时间无法读取",
+    "scanningProgress": "读取拍摄信息 {done}/{total}"
   },
   "source": {
     "exif": "EXIF",

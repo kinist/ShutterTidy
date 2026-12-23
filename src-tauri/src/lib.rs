@@ -3,6 +3,7 @@ mod exiftool;
 use chrono::{Local, TimeZone};
 use serde::Serialize;
 use std::collections::HashMap;
+use tauri::Emitter;
 use std::path::Path;
 use walkdir::WalkDir;
 
@@ -66,6 +67,11 @@ fn time_from_filename(name: &str) -> Option<String> {
                     }
                 }
             }
+            done += chunk.len();
+            let _ = app.emit(
+                "scan-progress",
+                ScanProgress { phase: "metadata".into(), done, total },
+            );
         }
     }
     // 微信图片_YYYYMMDDHHMMSS, Screenshot_YYYYMMDD-HHMMSS, IMG_YYYYMMDD_HHMMSS ...
@@ -112,18 +118,32 @@ struct ScanResult {
 
 #[tauri::command]
 async fn scan_folder(
+    app: tauri::AppHandle,
     path: String,
     include_subfolders: bool,
     force_rescan: bool,
 ) -> ScanResult {
     tauri::async_runtime::spawn_blocking(move || {
-        scan_folder_blocking(path, include_subfolders, force_rescan)
+        scan_folder_blocking(&app, path, include_subfolders, force_rescan)
     })
     .await
     .unwrap_or(ScanResult { files: Vec::new(), exiftool_found: false })
 }
 
-fn scan_folder_blocking(path: String, include_subfolders: bool, force_rescan: bool) -> ScanResult {
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ScanProgress {
+    phase: String,
+    done: usize,
+    total: usize,
+}
+
+fn scan_folder_blocking(
+    app: &tauri::AppHandle,
+    path: String,
+    include_subfolders: bool,
+    force_rescan: bool,
+) -> ScanResult {
     let _ = force_rescan;
     let max_depth = if include_subfolders { usize::MAX } else { 1 };
     let mut files = Vec::new();
@@ -165,7 +185,11 @@ fn scan_folder_blocking(path: String, include_subfolders: bool, force_rescan: bo
     }
 
     files.sort_by(|a, b| a.path.cmp(&b.path));
-    fill_metadata(&mut files);
+    let _ = app.emit(
+        "scan-progress",
+        ScanProgress { phase: "metadata".into(), done: 0, total: files.len() },
+    );
+    fill_metadata(app, &mut files);
     ScanResult {
         files,
         exiftool_found: exiftool::is_available(),
@@ -174,10 +198,12 @@ fn scan_folder_blocking(path: String, include_subfolders: bool, force_rescan: bo
 
 /// Fill taken time / camera / GPS from ExifTool, falling back to
 /// filename time, then file modified time (priority chain from the spec).
-fn fill_metadata(files: &mut [ScannedFile]) {
+fn fill_metadata(app: &tauri::AppHandle, files: &mut [ScannedFile]) {
     let paths: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
     let mut by_path: HashMap<String, serde_json::Value> = HashMap::new();
     if let Some(mut tool) = exiftool::ExifTool::start() {
+        let total = paths.len();
+        let mut done = 0usize;
         for chunk in paths.chunks(100) {
             for item in tool.read_metadata(chunk) {
                 if let Some(source) = item.get("SourceFile").and_then(|v| v.as_str()) {
