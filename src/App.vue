@@ -171,7 +171,7 @@ async function initTree() {
     const section = ["thispc", "network", "linux", "drive", "icloud"].includes(
       r.kind,
     )
-      ? "位置"
+      ? "separator"
       : "快速访问";
     if (section && section !== headerShown) {
       nodes.push({
@@ -420,7 +420,11 @@ function formatSize(bytes: number): string {
             v-for="node in treeNodes"
             :key="node.path"
             class="tree-node"
-            :class="{ active: folder === node.path, 'tree-header': node.kind === 'header' }"
+            :class="{
+              active: folder === node.path,
+              'tree-header': node.kind === 'header',
+              'tree-separator': node.name === 'separator',
+            }"
             :style="{ paddingLeft: `${8 + node.depth * 16}px` }"
             :title="node.path"
             @click="node.kind !== 'header' && openNode(node)"
@@ -430,7 +434,7 @@ function formatSize(bytes: number): string {
               @click.stop="node.hasChildren && toggleNode(node)"
             >{{ node.hasChildren ? (node.expanded ? "▾" : "▸") : "" }}</span>
             <span class="tree-icon" v-html="ICONS[node.kind] ?? ICONS.folder"></span>
-            <span class="tree-name">{{ node.name }}</span>
+            <span v-if="node.name !== 'separator'" class="tree-name">{{ node.name }}</span>
           </div>
         </div>
         <div class="preview">
@@ -580,6 +584,12 @@ function formatSize(bytes: number): string {
 }
 .tree-header:hover { background: transparent; }
 .tree-header .tree-arrow, .tree-header .tree-icon { display: none; }
+.tree-separator {
+  height: 1px; background: var(--border); margin: 8px 10px; padding: 0;
+  cursor: default;
+}
+.tree-separator:hover { background: var(--border); }
+.tree-separator .tree-arrow, .tree-separator .tree-icon { display: none; }
 .left .preview {
   height: 220px; flex: none; border-top: 1px solid var(--border);
   background: var(--panel-2); display: flex; align-items: center; justify-content: center;
