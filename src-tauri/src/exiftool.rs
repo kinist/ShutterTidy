@@ -61,9 +61,9 @@ impl ExifTool {
         Some(Self { program: locate()? })
     }
 
-    pub fn read_metadata(&mut self, paths: &[String]) -> Vec<Value> {
+    pub fn read_metadata(&mut self, paths: &[String]) -> (Vec<Value>, Option<String>) {
         if paths.is_empty() {
-            return Vec::new();
+            return (Vec::new(), None);
         }
         let output = Command::new(&self.program)
             .args([
@@ -87,11 +87,27 @@ impl ExifTool {
             ])
             .args(paths)
             .stdin(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .output();
         match output {
-            Ok(out) => serde_json::from_slice::<Vec<Value>>(&out.stdout).unwrap_or_default(),
-            Err(_) => Vec::new(),
+            Ok(out) => {
+                let parsed =
+                    serde_json::from_slice::<Vec<Value>>(&out.stdout).unwrap_or_default();
+                let err = if parsed.is_empty() {
+                    let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                    let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                    Some(format!(
+                        "exit={} stderr={} stdout={}",
+                        out.status,
+                        &stderr[..stderr.len().min(300)],
+                        &stdout[..stdout.len().min(300)]
+                    ))
+                } else {
+                    None
+                };
+                (parsed, err)
+            }
+            Err(e) => (Vec::new(), Some(format!("spawn failed: {}", e))),
         }
     }
 }

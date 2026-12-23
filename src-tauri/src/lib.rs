@@ -110,6 +110,7 @@ struct ScanResult {
     files: Vec<ScannedFile>,
     exiftool_found: bool,
     meta_matched: usize,
+    exif_error: Option<String>,
 }
 
 #[tauri::command]
@@ -123,7 +124,7 @@ async fn scan_folder(
         scan_folder_blocking(&app, path, include_subfolders, force_rescan)
     })
     .await
-    .unwrap_or(ScanResult { files: Vec::new(), exiftool_found: false, meta_matched: 0 })
+    .unwrap_or(ScanResult { files: Vec::new(), exiftool_found: false, meta_matched: 0, exif_error: None })
 }
 
 #[derive(Clone, Serialize)]
@@ -185,11 +186,12 @@ fn scan_folder_blocking(
         "scan-progress",
         ScanProgress { phase: "metadata".into(), done: 0, total: files.len() },
     );
-    let meta_matched = fill_metadata(app, &mut files);
+    let (meta_matched, exif_error) = fill_metadata(app, &mut files);
     ScanResult {
         files,
         exiftool_found: exiftool::is_available(),
         meta_matched,
+        exif_error,
     }
 }
 
@@ -199,14 +201,19 @@ fn normalize_path(path: &str) -> String {
     path.replace('\\', "/").to_lowercase()
 }
 
-fn fill_metadata(app: &tauri::AppHandle, files: &mut [ScannedFile]) -> usize {
+fn fill_metadata(app: &tauri::AppHandle, files: &mut [ScannedFile]) -> (usize, Option<String>) {
     let paths: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
     let mut by_path: HashMap<String, serde_json::Value> = HashMap::new();
+    let mut exif_error: Option<String> = None;
     if let Some(mut tool) = exiftool::ExifTool::start() {
         let total = paths.len();
         let mut done = 0usize;
         for chunk in paths.chunks(100) {
-            for item in tool.read_metadata(chunk) {
+            let (items, err) = tool.read_metadata(chunk);
+            if exif_error.is_none() {
+                exif_error = err;
+            }
+            for item in items {
                 if let Some(source) = item.get("SourceFile").and_then(|v| v.as_str()) {
                     by_path.insert(normalize_path(source), item);
                 }
@@ -247,7 +254,7 @@ fn fill_metadata(app: &tauri::AppHandle, files: &mut [ScannedFile]) -> usize {
             file.time_source = "modified".to_string();
         }
     }
-    by_path.len()
+    (by_path.len(), exif_error)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

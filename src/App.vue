@@ -31,6 +31,7 @@ const files = ref<ScannedFile[]>([]);
 const scanning = ref(false);
 const exiftoolFound = ref(true);
 const metaMatched = ref(0);
+const exifError = ref<string | null>(null);
 const progress = ref<{ done: number; total: number } | null>(null);
 
 onMounted(async () => {
@@ -56,7 +57,7 @@ async function scan(force: boolean) {
   scanning.value = true;
   progress.value = null;
   try {
-    const result = await invoke<{ files: ScannedFile[]; exiftoolFound: boolean; metaMatched: number }>(
+    const result = await invoke<{ files: ScannedFile[]; exiftoolFound: boolean; metaMatched: number; exifError: string | null }>(
       "scan_folder",
       {
         path: folder.value,
@@ -67,6 +68,7 @@ async function scan(force: boolean) {
     files.value = result.files;
     exiftoolFound.value = result.exiftoolFound;
     metaMatched.value = result.metaMatched;
+    exifError.value = result.exifError;
   } finally {
     scanning.value = false;
     progress.value = null;
@@ -190,6 +192,7 @@ function formatSize(bytes: number): string {
       <span>{{ t("status.total", { count: files.length }) }}</span>
       <span v-if="!exiftoolFound" class="warn">{{ t("status.exiftoolMissing") }}</span>
       <span v-else-if="files.length">EXIF {{ metaMatched }}/{{ files.length }}</span>
+      <span v-if="exifError" class="warn" :title="exifError">{{ exifError }}</span>
       <span class="spacer"></span>
       <button disabled>{{ t("toolbar.undo") }}</button>
       <button disabled>{{ t("toolbar.execute") }}</button>
