@@ -215,7 +215,13 @@ fn fill_metadata(app: &tauri::AppHandle, files: &mut [ScannedFile]) -> (usize, O
             }
             for item in items {
                 if let Some(source) = item.get("SourceFile").and_then(|v| v.as_str()) {
-                    by_path.insert(normalize_path(source), item);
+                    let key = normalize_path(source);
+                    // Also index by file name: SourceFile may come back with
+                    // mangled non-ASCII directory names on Windows.
+                    if let Some(base) = key.rsplit('/').next() {
+                        by_path.entry(format!("name:{}", base)).or_insert_with(|| item.clone());
+                    }
+                    by_path.insert(key, item);
                 }
             }
             done += chunk.len();
@@ -227,7 +233,9 @@ fn fill_metadata(app: &tauri::AppHandle, files: &mut [ScannedFile]) -> (usize, O
     }
 
     for file in files.iter_mut() {
-        let meta = by_path.get(&normalize_path(&file.path));
+        let meta = by_path
+            .get(&normalize_path(&file.path))
+            .or_else(|| by_path.get(&format!("name:{}", file.name.to_lowercase())));
         let get_str = |key: &str| {
             meta.and_then(|m| m.get(key)).and_then(|v| v.as_str()).map(|s| s.to_string())
         };
@@ -254,7 +262,7 @@ fn fill_metadata(app: &tauri::AppHandle, files: &mut [ScannedFile]) -> (usize, O
             file.time_source = "modified".to_string();
         }
     }
-    (by_path.len(), exif_error)
+    (files.iter().filter(|f| f.taken_at.is_some()).count(), exif_error)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
