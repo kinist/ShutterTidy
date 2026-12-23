@@ -28,6 +28,7 @@ const folder = ref<string>("");
 const includeSubfolders = ref(true);
 const template = ref("{YYYY}{MM}{DD}_{hh}{mm}{ss}");
 const files = ref<ScannedFile[]>([]);
+const checked = ref<Set<string>>(new Set());
 const scanning = ref(false);
 const exiftoolFound = ref(true);
 const metaMatched = ref(0);
@@ -192,6 +193,7 @@ async function scan(force: boolean) {
       },
     );
     files.value = result.files;
+    checked.value = new Set(result.files.map((f) => f.path));
     exiftoolFound.value = result.exiftoolFound;
     metaMatched.value = result.metaMatched;
     exifError.value = result.exifError;
@@ -228,6 +230,36 @@ function fileStatus(f: ScannedFile): string {
   return previewName(f) === f.name ? t("fileStatus.conforming") : t("fileStatus.ready");
 }
 
+function toggleChecked(f: ScannedFile) {
+  if (checked.value.has(f.path)) checked.value.delete(f.path);
+  else checked.value.add(f.path);
+  checked.value = new Set(checked.value);
+}
+
+const openMenu = ref<string | null>(null);
+function menuAction(action: () => void) {
+  openMenu.value = null;
+  action();
+}
+function selectAll() {
+  checked.value = new Set(files.value.map((f) => f.path));
+}
+function selectNone() {
+  checked.value = new Set();
+}
+function invertSelection() {
+  checked.value = new Set(
+    files.value.filter((f) => !checked.value.has(f.path)).map((f) => f.path),
+  );
+}
+async function exitApp() {
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  await getCurrentWindow().close();
+}
+function showAbout() {
+  alert("ShutterTidy 0.1.0\n照片整理工具");
+}
+
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -237,6 +269,47 @@ function formatSize(bytes: number): string {
 
 <template>
   <div class="layout">
+    <nav class="menubar" @mouseleave="openMenu = null">
+      <div class="menu" @mouseenter="openMenu && (openMenu = 'file')">
+        <button :class="{ open: openMenu === 'file' }" @click="openMenu = openMenu === 'file' ? null : 'file'">{{ t("menu.file") }}</button>
+        <div v-if="openMenu === 'file'" class="dropdown">
+          <button @click="menuAction(pickFolder)">{{ t("menu.openFolder") }}</button>
+          <button :disabled="!folder" @click="menuAction(() => scan(false))">{{ t("menu.rescan") }}</button>
+          <button :disabled="!folder" @click="menuAction(() => scan(true))">{{ t("menu.forceRescan") }}</button>
+          <div class="separator"></div>
+          <button @click="menuAction(exitApp)">{{ t("menu.exit") }}</button>
+        </div>
+      </div>
+      <div class="menu" @mouseenter="openMenu && (openMenu = 'edit')">
+        <button :class="{ open: openMenu === 'edit' }" @click="openMenu = openMenu === 'edit' ? null : 'edit'">{{ t("menu.edit") }}</button>
+        <div v-if="openMenu === 'edit'" class="dropdown">
+          <button @click="menuAction(selectAll)">{{ t("menu.selectAll") }}</button>
+          <button @click="menuAction(selectNone)">{{ t("menu.selectNone") }}</button>
+          <button @click="menuAction(invertSelection)">{{ t("menu.invertSelection") }}</button>
+        </div>
+      </div>
+      <div class="menu" @mouseenter="openMenu && (openMenu = 'view')">
+        <button :class="{ open: openMenu === 'view' }" @click="openMenu = openMenu === 'view' ? null : 'view'">{{ t("menu.view") }}</button>
+        <div v-if="openMenu === 'view'" class="dropdown">
+          <button @click="menuAction(() => (activePanel = 'details'))">{{ t("menu.details") }}</button>
+          <button @click="menuAction(() => (activePanel = 'map'))">{{ t("menu.map") }}</button>
+        </div>
+      </div>
+      <div class="menu" @mouseenter="openMenu && (openMenu = 'tools')">
+        <button :class="{ open: openMenu === 'tools' }" @click="openMenu = openMenu === 'tools' ? null : 'tools'">{{ t("menu.tools") }}</button>
+        <div v-if="openMenu === 'tools'" class="dropdown">
+          <button disabled>{{ t("menu.execute") }}</button>
+          <button disabled>{{ t("menu.undo") }}</button>
+        </div>
+      </div>
+      <div class="menu" @mouseenter="openMenu && (openMenu = 'help')">
+        <button :class="{ open: openMenu === 'help' }" @click="openMenu = openMenu === 'help' ? null : 'help'">{{ t("menu.help") }}</button>
+        <div v-if="openMenu === 'help'" class="dropdown">
+          <button @click="menuAction(showAbout)">{{ t("menu.about") }}</button>
+        </div>
+      </div>
+    </nav>
+
     <header class="toolbar">
       <button @click="pickFolder">{{ t("toolbar.openFolder") }}</button>
       <label>
@@ -307,7 +380,7 @@ function formatSize(bytes: number): string {
           </thead>
           <tbody>
             <tr v-for="f in files" :key="f.path" :class="{ selected: selected?.path === f.path }" @click="selectFile(f)">
-              <td><input type="checkbox" checked /></td>
+              <td><input type="checkbox" :checked="checked.has(f.path)" @change="toggleChecked(f)" @click.stop /></td>
               <td>{{ f.name }}</td>
               <td class="new-name">{{ previewName(f) }}</td>
               <td>{{ f.takenAt ?? "" }}</td>
@@ -377,6 +450,22 @@ function formatSize(bytes: number): string {
 
 <style scoped>
 .layout { display: flex; flex-direction: column; height: 100vh; padding: 10px; gap: 10px; }
+.menubar {
+  display: flex; gap: 2px; padding: 4px 8px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+}
+.menu { position: relative; }
+.menu > button { border: none; background: transparent; padding: 5px 12px; border-radius: 6px; }
+.menu > button:hover, .menu > button.open { background: var(--accent-soft); color: var(--accent); }
+.dropdown {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 50; min-width: 180px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+  padding: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  display: flex; flex-direction: column;
+}
+.dropdown button { border: none; background: transparent; text-align: left; padding: 7px 10px; border-radius: 6px; }
+.dropdown button:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
+.dropdown .separator { height: 1px; background: var(--border); margin: 5px 4px; }
 .toolbar {
   display: flex; align-items: center; gap: 14px; padding: 10px 14px;
   background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);

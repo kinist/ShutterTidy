@@ -42,5 +42,24 @@
     "ready": "待改名",
     "conforming": "已符合",
     "noTime": "无时间"
+  },
+  "menu": {
+    "file": "文件",
+    "edit": "编辑",
+    "view": "查看",
+    "tools": "工具",
+    "help": "帮助",
+    "openFolder": "选择文件夹…",
+    "rescan": "重新扫描",
+    "forceRescan": "强制重扫",
+    "exit": "退出",
+    "selectAll": "全选",
+    "selectNone": "全不选",
+    "invertSelection": "反选",
+    "details": "详情面板",
+    "map": "地图面板",
+    "execute": "执行改名",
+    "undo": "撤销上一批",
+    "about": "关于 ShutterTidy"
   }
 }
