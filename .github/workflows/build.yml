@@ -15,7 +15,7 @@ jobs:
         include:
           - platform: windows-latest
             artifact: shuttertidy-windows
-            path: src-tauri/target/release/ShutterTidy.exe
+            path: src-tauri/target/release/*.exe
           - platform: macos-latest
             artifact: shuttertidy-macos
             path: src-tauri/target/release/bundle/dmg/*.dmg
