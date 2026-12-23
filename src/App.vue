@@ -27,6 +27,7 @@ const includeSubfolders = ref(true);
 const template = ref("{YYYY}{MM}{DD}_{hh}{mm}{ss}");
 const files = ref<ScannedFile[]>([]);
 const scanning = ref(false);
+const exiftoolFound = ref(true);
 const activePanel = ref<"details" | "map">("details");
 
 async function pickFolder() {
@@ -41,11 +42,16 @@ async function scan(force: boolean) {
   if (!folder.value) return;
   scanning.value = true;
   try {
-    files.value = await invoke<ScannedFile[]>("scan_folder", {
-      path: folder.value,
-      includeSubfolders: includeSubfolders.value,
-      forceRescan: force,
-    });
+    const result = await invoke<{ files: ScannedFile[]; exiftoolFound: boolean }>(
+      "scan_folder",
+      {
+        path: folder.value,
+        includeSubfolders: includeSubfolders.value,
+        forceRescan: force,
+      },
+    );
+    files.value = result.files;
+    exiftoolFound.value = result.exiftoolFound;
   } finally {
     scanning.value = false;
   }
@@ -157,6 +163,7 @@ function formatSize(bytes: number): string {
     <footer class="statusbar">
       <span>{{ scanning ? t("status.scanning") : t("status.ready") }}</span>
       <span>{{ t("status.total", { count: files.length }) }}</span>
+      <span v-if="!exiftoolFound" class="warn">{{ t("status.exiftoolMissing") }}</span>
       <span class="spacer"></span>
       <button disabled>{{ t("toolbar.undo") }}</button>
       <button disabled>{{ t("toolbar.execute") }}</button>
@@ -207,4 +214,5 @@ tbody tr:hover { background: var(--accent-soft); }
   color: var(--muted);
 }
 .spacer { flex: 1; }
+.warn { color: #ff9f0a; }
 </style>

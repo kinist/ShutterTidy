@@ -103,8 +103,15 @@ fn normalize_exif_time(raw: &str) -> Option<String> {
 /// Scan a folder for supported photo/video files.
 /// Metadata extraction (ExifTool sidecar) and the scan cache land in a later step;
 /// `force_rescan` is accepted now so the UI contract stays stable.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ScanResult {
+    files: Vec<ScannedFile>,
+    exiftool_found: bool,
+}
+
 #[tauri::command]
-fn scan_folder(path: String, include_subfolders: bool, force_rescan: bool) -> Vec<ScannedFile> {
+fn scan_folder(path: String, include_subfolders: bool, force_rescan: bool) -> ScanResult {
     let _ = force_rescan;
     let max_depth = if include_subfolders { usize::MAX } else { 1 };
     let mut files = Vec::new();
@@ -147,7 +154,10 @@ fn scan_folder(path: String, include_subfolders: bool, force_rescan: bool) -> Ve
 
     files.sort_by(|a, b| a.path.cmp(&b.path));
     fill_metadata(&mut files);
-    files
+    ScanResult {
+        files,
+        exiftool_found: exiftool::is_available(),
+    }
 }
 
 /// Fill taken time / camera / GPS from ExifTool, falling back to

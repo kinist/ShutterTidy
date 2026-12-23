@@ -16,6 +16,13 @@ fn locate() -> Option<PathBuf> {
             candidates.push(dir.join("../Resources/exiftool").join(exe_name));
         }
     }
+    // Common Windows install locations (winget OliverBetz.ExifTool etc.)
+    for var in ["LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"] {
+        if let Some(base) = std::env::var_os(var) {
+            candidates.push(PathBuf::from(&base).join("Programs").join("ExifTool").join(exe_name));
+            candidates.push(PathBuf::from(&base).join("ExifTool").join(exe_name));
+        }
+    }
     if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
         candidates.push(
             PathBuf::from(home)
@@ -29,7 +36,19 @@ fn locate() -> Option<PathBuf> {
             return Some(candidate);
         }
     }
-    Some(PathBuf::from(exe_name))
+    // PATH fallback only if it actually resolves
+    let path_var = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path_var) {
+        let candidate = dir.join(exe_name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+pub fn is_available() -> bool {
+    locate().is_some()
 }
 
 /// Long-lived ExifTool process using -stay_open, one JSON batch per request.
