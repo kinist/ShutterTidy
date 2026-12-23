@@ -125,6 +125,12 @@ const ICONS: Record<string, string> = {
     '<svg viewBox="0 0 24 24" fill="none" stroke="#4a9eff" stroke-width="1.8"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>',
   pictures:
     '<svg viewBox="0 0 24 24" fill="none" stroke="#2fbf71" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M3 17l5-4 4 3 4-4 5 5"/></svg>',
+  network:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="#4a9eff" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg>',
+  computer:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="#4a9eff" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg>',
+  linux:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="#e8a13c" stroke-width="1.8"><path d="M12 3c3 0 5 3 5 7 0 5-2 11-5 11S7 15 7 10c0-4 2-7 5-7z"/><circle cx="10" cy="9" r="0.8" fill="#e8a13c"/><circle cx="14" cy="9" r="0.8" fill="#e8a13c"/></svg>',
   thispc:
     '<svg viewBox="0 0 24 24" fill="none" stroke="#4a9eff" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg>',
   home:
@@ -157,15 +163,27 @@ async function initTree() {
   const roots = await invoke<{ name: string; path: string; hasChildren: boolean; kind: string }[]>(
     "list_roots",
   );
-  treeNodes.value = roots.map((r) => ({
-    ...r,
-    depth: 0,
-    expanded: false,
-    loaded: false,
-  }));
-  if (treeNodes.value.length === 1) {
-    await toggleNode(treeNodes.value[0]);
+  const nodes: DirNode[] = [];
+  let headerShown = "";
+  for (const r of roots) {
+    const section = ["thispc", "network", "linux"].includes(r.kind)
+      ? ""
+      : "快速访问";
+    if (section && section !== headerShown) {
+      nodes.push({
+        name: section,
+        path: `header:${section}`,
+        hasChildren: false,
+        kind: "header",
+        depth: 0,
+        expanded: false,
+        loaded: true,
+      });
+      headerShown = section;
+    }
+    nodes.push({ ...r, depth: 0, expanded: false, loaded: false });
   }
+  treeNodes.value = nodes;
 }
 
 onMounted(initTree);
@@ -209,7 +227,7 @@ async function toggleNode(node: DirNode) {
 }
 
 async function openNode(node: DirNode) {
-  if (node.kind === "thispc") {
+  if (["thispc", "network", "linux"].includes(node.kind)) {
     await toggleNode(node);
     return;
   }

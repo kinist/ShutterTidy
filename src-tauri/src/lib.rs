@@ -300,46 +300,6 @@ struct DirEntry {
 #[tauri::command]
 fn list_dirs(path: String) -> Vec<DirEntry> {
     let mut dirs = Vec::new();
-    // XnView-style: the Desktop node also carries the shell shortcuts
-    let home = std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .map(std::path::PathBuf::from);
-    if let Some(home) = &home {
-        if std::path::Path::new(&path) == home.join("Desktop").as_path() {
-            dirs.push(DirEntry {
-                name: "主文件夹".into(),
-                path: home.to_string_lossy().into_owned(),
-                has_children: true,
-                kind: "home".into(),
-            });
-            for (label, sub, kind) in [
-                ("图片", "Pictures", "pictures"),
-                ("视频", "Videos", "videos"),
-                ("文档", "Documents", "documents"),
-                ("下载", "Downloads", "downloads"),
-                ("音乐", "Music", "music"),
-            ] {
-                let p = home.join(sub);
-                if p.is_dir() {
-                    dirs.push(DirEntry {
-                        name: label.into(),
-                        path: p.to_string_lossy().into_owned(),
-                        has_children: true,
-                        kind: kind.into(),
-                    });
-                }
-            }
-            dirs.push(DirEntry {
-                name: "此电脑".into(),
-                path: "thispc://".into(),
-                has_children: true,
-                kind: "thispc".into(),
-            });
-        }
-    }
-    if path == "thispc://" {
-        return list_drives();
-    }
     let Ok(entries) = std::fs::read_dir(&path) else {
         return dirs;
     };
@@ -370,6 +330,59 @@ fn list_dirs(path: String) -> Vec<DirEntry> {
     }
     dirs.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     dirs
+}
+
+/// Computers visible on the LAN via `net view` (Windows).
+fn list_network() -> Vec<DirEntry> {
+    let mut out = Vec::new();
+    #[cfg(windows)]
+    {
+        if let Ok(output) = std::process::Command::new("net")
+            .arg("view")
+            .output()
+        {
+            let text = String::from_utf8_lossy(&output.stdout);
+            for line in text.lines() {
+                let line = line.trim();
+                if let Some(rest) = line.strip_prefix("\\\\") {
+                    let name = rest.split_whitespace().next().unwrap_or(rest);
+                    if !name.is_empty() {
+                        out.push(DirEntry {
+                            name: name.to_string(),
+                            path: format!("\\\\{}", name),
+                            has_children: true,
+                            kind: "computer".into(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// WSL distributions via \\wsl.localhost (Windows).
+fn list_wsl() -> Vec<DirEntry> {
+    let mut out = Vec::new();
+    #[cfg(windows)]
+    {
+        for base in ["\\\\wsl.localhost", "\\\\wsl$"] {
+            if let Ok(entries) = std::fs::read_dir(base) {
+                for entry in entries.filter_map(|e| e.ok()) {
+                    out.push(DirEntry {
+                        name: entry.file_name().to_string_lossy().into_owned(),
+                        path: entry.path().to_string_lossy().into_owned(),
+                        has_children: true,
+                        kind: "linux".into(),
+                    });
+                }
+                if !out.is_empty() {
+                    break;
+                }
+            }
+        }
+    }
+    out
 }
 
 fn list_drives() -> Vec<DirEntry> {
@@ -408,22 +421,60 @@ fn list_drives() -> Vec<DirEntry> {
     roots
 }
 
-/// Tree root is the Desktop, like Explorer / XnView: expanding it shows
-/// the shell shortcuts, This PC, and the folders sitting on the desktop.
+/// Two-section tree like Explorer: quick access (6 shell folders) on top,
+/// then This PC / Network / Linux (WSL) below.
 #[tauri::command]
 fn list_roots() -> Vec<DirEntry> {
+    let mut roots = Vec::new();
     let home = std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .map(std::path::PathBuf::from);
-    match home {
-        Some(home) => vec![DirEntry {
-            name: "桌面".into(),
-            path: home.join("Desktop").to_string_lossy().into_owned(),
-            has_children: true,
-            kind: "desktop".into(),
-        }],
-        None => list_drives(),
+    if let Some(home) = &home {
+        for (label, sub, kind) in [
+            ("桌面", "Desktop", "desktop"),
+            ("下载", "Downloads", "downloads"),
+            ("文档", "Documents", "documents"),
+            ("图片", "Pictures", "pictures"),
+            ("音乐", "Music", "music"),
+            ("视频", "Videos", "videos"),
+        ] {
+            let path = home.join(sub);
+            if path.is_dir() {
+                roots.push(DirEntry {
+                    name: label.into(),
+                    path: path.to_string_lossy().into_owned(),
+                    has_children: true,
+                    kind: kind.into(),
+                });
+            }
+        }
     }
+    roots.push(DirEntry {
+        name: "此电脑".into(),
+        path: "thispc://".into(),
+        has_children: true,
+        kind: "thispc".into(),
+    });
+    #[cfg(windows)]
+    {
+        roots.push(DirEntry {
+            name: "网络".into(),
+            path: "network://".into(),
+            has_children: true,
+            kind: "network".into(),
+        });
+        if std::path::Path::new("\\\\wsl.localhost").is_dir()
+            || std::path::Path::new("\\\\wsl$").is_dir()
+        {
+            roots.push(DirEntry {
+                name: "Linux".into(),
+                path: "linux://".into(),
+                has_children: true,
+                kind: "linux".into(),
+            });
+        }
+    }
+    roots
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
