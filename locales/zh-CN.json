@@ -1,0 +1,27 @@
+{
+  "app": { "title": "ShutterTidy 照片整理" },
+  "toolbar": {
+    "openFolder": "选择文件夹",
+    "includeSubfolders": "包含子文件夹",
+    "rescan": "重新扫描",
+    "forceRescan": "强制重扫",
+    "template": "命名模板",
+    "execute": "执行改名",
+    "undo": "撤销"
+  },
+  "table": {
+    "originalName": "原文件名",
+    "newName": "新文件名",
+    "takenAt": "拍摄时间",
+    "timezone": "时区",
+    "source": "时间来源",
+    "status": "状态",
+    "size": "大小"
+  },
+  "panel": { "details": "详情", "map": "地图" },
+  "status": {
+    "ready": "就绪",
+    "scanning": "扫描中…",
+    "total": "共 {count} 个文件"
+  }
+}
