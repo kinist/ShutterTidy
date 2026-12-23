@@ -109,6 +109,7 @@ fn normalize_exif_time(raw: &str) -> Option<String> {
 struct ScanResult {
     files: Vec<ScannedFile>,
     exiftool_found: bool,
+    meta_matched: usize,
 }
 
 #[tauri::command]
@@ -122,7 +123,7 @@ async fn scan_folder(
         scan_folder_blocking(&app, path, include_subfolders, force_rescan)
     })
     .await
-    .unwrap_or(ScanResult { files: Vec::new(), exiftool_found: false })
+    .unwrap_or(ScanResult { files: Vec::new(), exiftool_found: false, meta_matched: 0 })
 }
 
 #[derive(Clone, Serialize)]
@@ -184,16 +185,21 @@ fn scan_folder_blocking(
         "scan-progress",
         ScanProgress { phase: "metadata".into(), done: 0, total: files.len() },
     );
-    fill_metadata(app, &mut files);
+    let meta_matched = fill_metadata(app, &mut files);
     ScanResult {
         files,
         exiftool_found: exiftool::is_available(),
+        meta_matched,
     }
 }
 
 /// Fill taken time / camera / GPS from ExifTool, falling back to
 /// filename time, then file modified time (priority chain from the spec).
-fn fill_metadata(app: &tauri::AppHandle, files: &mut [ScannedFile]) {
+fn normalize_path(path: &str) -> String {
+    path.replace('\\', "/").to_lowercase()
+}
+
+fn fill_metadata(app: &tauri::AppHandle, files: &mut [ScannedFile]) -> usize {
     let paths: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
     let mut by_path: HashMap<String, serde_json::Value> = HashMap::new();
     if let Some(mut tool) = exiftool::ExifTool::start() {
@@ -202,7 +208,7 @@ fn fill_metadata(app: &tauri::AppHandle, files: &mut [ScannedFile]) {
         for chunk in paths.chunks(100) {
             for item in tool.read_metadata(chunk) {
                 if let Some(source) = item.get("SourceFile").and_then(|v| v.as_str()) {
-                    by_path.insert(source.replace('\\', "/"), item);
+                    by_path.insert(normalize_path(source), item);
                 }
             }
             done += chunk.len();
@@ -214,7 +220,7 @@ fn fill_metadata(app: &tauri::AppHandle, files: &mut [ScannedFile]) {
     }
 
     for file in files.iter_mut() {
-        let meta = by_path.get(&file.path.replace('\\', "/"));
+        let meta = by_path.get(&normalize_path(&file.path));
         let get_str = |key: &str| {
             meta.and_then(|m| m.get(key)).and_then(|v| v.as_str()).map(|s| s.to_string())
         };
@@ -241,6 +247,7 @@ fn fill_metadata(app: &tauri::AppHandle, files: &mut [ScannedFile]) {
             file.time_source = "modified".to_string();
         }
     }
+    by_path.len()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
