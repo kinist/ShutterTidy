@@ -111,7 +111,19 @@ struct ScanResult {
 }
 
 #[tauri::command]
-fn scan_folder(path: String, include_subfolders: bool, force_rescan: bool) -> ScanResult {
+async fn scan_folder(
+    path: String,
+    include_subfolders: bool,
+    force_rescan: bool,
+) -> ScanResult {
+    tauri::async_runtime::spawn_blocking(move || {
+        scan_folder_blocking(path, include_subfolders, force_rescan)
+    })
+    .await
+    .unwrap_or(ScanResult { files: Vec::new(), exiftool_found: false })
+}
+
+fn scan_folder_blocking(path: String, include_subfolders: bool, force_rescan: bool) -> ScanResult {
     let _ = force_rescan;
     let max_depth = if include_subfolders { usize::MAX } else { 1 };
     let mut files = Vec::new();
@@ -166,7 +178,7 @@ fn fill_metadata(files: &mut [ScannedFile]) {
     let paths: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
     let mut by_path: HashMap<String, serde_json::Value> = HashMap::new();
     if let Some(mut tool) = exiftool::ExifTool::start() {
-        for chunk in paths.chunks(200) {
+        for chunk in paths.chunks(100) {
             for item in tool.read_metadata(chunk) {
                 if let Some(source) = item.get("SourceFile").and_then(|v| v.as_str()) {
                     by_path.insert(source.replace('\\', "/"), item);
