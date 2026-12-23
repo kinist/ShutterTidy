@@ -265,11 +265,22 @@ fn fill_metadata(app: &tauri::AppHandle, files: &mut [ScannedFile]) -> (usize, O
     (files.iter().filter(|f| f.taken_at.is_some()).count(), exif_error)
 }
 
+#[tauri::command]
+async fn read_detail(path: String) -> Vec<(String, String)> {
+    tauri::async_runtime::spawn_blocking(move || {
+        exiftool::ExifTool::start()
+            .map(|mut tool| tool.read_detail(&path))
+            .unwrap_or_default()
+    })
+    .await
+    .unwrap_or_default()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![scan_folder])
+        .invoke_handler(tauri::generate_handler![scan_folder, read_detail])
         .run(tauri::generate_context!())
         .expect("error while running ShutterTidy");
 }

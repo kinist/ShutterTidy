@@ -22,7 +22,9 @@
   },
   "panel": {
     "details": "详情",
-    "map": "地图"
+    "map": "地图",
+    "selectHint": "选中一个文件查看详情",
+    "noGps": "该文件没有 GPS 位置"
   },
   "status": {
     "ready": "就绪",

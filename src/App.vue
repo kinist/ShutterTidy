@@ -43,6 +43,22 @@ onMounted(async () => {
   );
 });
 const activePanel = ref<"details" | "map">("details");
+const selected = ref<ScannedFile | null>(null);
+const detailRows = ref<[string, string][]>([]);
+const detailLoading = ref(false);
+
+async function selectFile(f: ScannedFile) {
+  selected.value = f;
+  detailRows.value = [];
+  detailLoading.value = true;
+  try {
+    detailRows.value = await invoke<[string, string][]>("read_detail", {
+      path: f.path,
+    });
+  } finally {
+    detailLoading.value = false;
+  }
+}
 const leftWidth = ref(240);
 const rightWidth = ref(320);
 const colWidths = ref<Record<string, number>>({
@@ -197,7 +213,7 @@ function formatSize(bytes: number): string {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="f in files" :key="f.path">
+            <tr v-for="f in files" :key="f.path" :class="{ selected: selected?.path === f.path }" @click="selectFile(f)">
               <td><input type="checkbox" checked /></td>
               <td>{{ f.name }}</td>
               <td class="new-name">{{ previewName(f) }}</td>
@@ -222,8 +238,25 @@ function formatSize(bytes: number): string {
             {{ t("panel.map") }}
           </button>
         </div>
-        <div v-if="activePanel === 'details'" class="panel"></div>
-        <div v-else class="panel map"></div>
+        <div v-if="activePanel === 'details'" class="panel">
+          <p v-if="!selected" class="hint">{{ t("panel.selectHint") }}</p>
+          <p v-else-if="detailLoading" class="hint">{{ t("status.scanning") }}</p>
+          <table v-else class="detail-table">
+            <tbody>
+              <tr v-for="[k, v] in detailRows" :key="k">
+                <td class="detail-key">{{ k }}</td>
+                <td>{{ v }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div v-else class="panel map">
+          <iframe
+            v-if="selected?.gpsLat != null && selected?.gpsLon != null"
+            :src="`https://www.openstreetmap.org/export/embed.html?bbox=${selected.gpsLon - 0.01}%2C${selected.gpsLat - 0.01}%2C${selected.gpsLon + 0.01}%2C${selected.gpsLat + 0.01}&layer=mapnik&marker=${selected.gpsLat}%2C${selected.gpsLon}`"
+          ></iframe>
+          <p v-else class="hint">{{ t("panel.noGps") }}</p>
+        </div>
       </aside>
     </main>
 
@@ -285,6 +318,12 @@ thead th {
   font-weight: 600; font-size: 12px; letter-spacing: 0.04em;
 }
 tbody tr:hover { background: var(--accent-soft); }
+tbody tr.selected { background: var(--accent-soft); }
+.hint { color: var(--muted); padding: 16px; margin: 0; }
+.detail-table { width: 100%; }
+.detail-table td { white-space: normal; word-break: break-all; vertical-align: top; }
+.detail-key { color: var(--muted); width: 42%; font-family: Consolas, monospace; font-size: 12px; }
+.map iframe { width: 100%; height: 100%; border: none; }
 .new-name { color: var(--accent); font-family: Consolas, "Cascadia Mono", monospace; }
 .right {
   flex: none; background: var(--panel); border: 1px solid var(--border);

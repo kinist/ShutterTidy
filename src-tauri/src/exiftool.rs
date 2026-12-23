@@ -61,6 +61,34 @@ pub struct ExifTool {
 }
 
 impl ExifTool {
+    /// Full metadata dump for one file, grouped tags included.
+    pub fn read_detail(&mut self, path: &str) -> Vec<(String, String)> {
+        let output = Command::new(&self.program)
+            .args(["-json", "-a", "-G", "-s", "--"])
+            .arg(path.replace('\\', "/"))
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output();
+        let Ok(out) = output else { return Vec::new() };
+        let parsed = serde_json::from_slice::<Vec<Value>>(&out.stdout).unwrap_or_default();
+        let Some(obj) = parsed.first().and_then(|v| v.as_object()) else {
+            return Vec::new();
+        };
+        let mut rows: Vec<(String, String)> = obj
+            .iter()
+            .filter(|(k, _)| *k != "SourceFile")
+            .map(|(k, v)| {
+                let value = match v {
+                    Value::String(s) => s.clone(),
+                    other => other.to_string(),
+                };
+                (k.clone(), value)
+            })
+            .collect();
+        rows.sort_by(|a, b| a.0.cmp(&b.0));
+        rows
+    }
+
     pub fn start() -> Option<Self> {
         Some(Self { program: locate()? })
     }
