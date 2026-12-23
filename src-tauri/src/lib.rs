@@ -117,11 +117,10 @@ struct ScanResult {
 async fn scan_folder(
     app: tauri::AppHandle,
     path: String,
-    include_subfolders: bool,
     force_rescan: bool,
 ) -> ScanResult {
     tauri::async_runtime::spawn_blocking(move || {
-        scan_folder_blocking(&app, path, include_subfolders, force_rescan)
+        scan_folder_blocking(&app, path, force_rescan)
     })
     .await
     .unwrap_or(ScanResult { files: Vec::new(), exiftool_found: false, meta_matched: 0, exif_error: None })
@@ -138,7 +137,6 @@ struct ScanProgress {
 fn scan_folder_blocking(
     app: &tauri::AppHandle,
     path: String,
-    include_subfolders: bool,
     force_rescan: bool,
 ) -> ScanResult {
     let _ = force_rescan;
@@ -153,7 +151,7 @@ fn scan_folder_blocking(
             exif_error: Some(format!("路径不存在或无法访问: {path}")),
         };
     }
-    let max_depth = if include_subfolders { usize::MAX } else { 1 };
+    let max_depth = 1;
     let mut files = Vec::new();
 
     for entry in WalkDir::new(&path)

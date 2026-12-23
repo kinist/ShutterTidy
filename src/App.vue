@@ -25,7 +25,6 @@ interface ScannedFile {
 }
 
 const folder = ref<string>("");
-const includeSubfolders = ref(true);
 const template = ref("{YYYY}{MM}{DD}_{hh}{mm}{ss}");
 const files = ref<ScannedFile[]>([]);
 const checked = ref<Set<string>>(new Set());
@@ -272,7 +271,6 @@ async function scan(force: boolean) {
       "scan_folder",
       {
         path: folder.value,
-        includeSubfolders: includeSubfolders.value,
         forceRescan: force,
       },
     );
@@ -396,10 +394,6 @@ function formatSize(bytes: number): string {
 
     <header class="toolbar">
       <button @click="pickFolder">{{ t("toolbar.openFolder") }}</button>
-      <label>
-        <input v-model="includeSubfolders" type="checkbox" />
-        {{ t("toolbar.includeSubfolders") }}
-      </label>
       <label class="template">
         {{ t("toolbar.template") }}
         <input v-model="template" type="text" spellcheck="false" />
