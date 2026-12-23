@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -129,17 +129,38 @@ async function loadChildren(node: DirNode): Promise<DirNode[]> {
   }));
 }
 
-async function initTree(root: string) {
-  treeRoot.value = root;
-  const rootNode: DirNode = {
-    name: root,
-    path: root,
-    hasChildren: true,
+async function initTree() {
+  const roots = await invoke<{ name: string; path: string; hasChildren: boolean }[]>(
+    "list_roots",
+  );
+  treeNodes.value = roots.map((r) => ({
+    ...r,
     depth: 0,
-    expanded: true,
-    loaded: true,
-  };
-  treeNodes.value = [rootNode, ...(await loadChildren(rootNode))];
+    expanded: false,
+    loaded: false,
+  }));
+}
+
+onMounted(initTree);
+
+/** Expand the tree down to a folder so it is visible and highlighted. */
+async function expandTo(target: string) {
+  const norm = (p: string) => p.replace(/\\/g, "/").replace(/\/$/, "").toLowerCase();
+  const targetNorm = norm(target);
+  for (let guard = 0; guard < 64; guard++) {
+    const node = treeNodes.value.find(
+      (n) =>
+        !n.expanded &&
+        n.hasChildren &&
+        (targetNorm === norm(n.path) ||
+          targetNorm.startsWith(norm(n.path) + "/") ||
+          // drive root "c:" vs target "c:/..."
+          targetNorm.startsWith(norm(n.path))),
+    );
+    if (!node) break;
+    await toggleNode(node);
+    if (norm(node.path) === targetNorm) break;
+  }
 }
 
 async function toggleNode(node: DirNode) {
@@ -174,7 +195,7 @@ async function pickFolder() {
   const selected = await open({ directory: true, multiple: false });
   if (typeof selected === "string") {
     folder.value = selected;
-    await initTree(selected);
+    await expandTo(selected);
     await scan(false);
   }
 }
@@ -345,7 +366,7 @@ function formatSize(bytes: number): string {
               class="tree-arrow"
               @click.stop="node.hasChildren && toggleNode(node)"
             >{{ node.hasChildren ? (node.expanded ? "▾" : "▸") : "" }}</span>
-            <span class="tree-name">{{ node.depth === 0 ? node.path : node.name }}</span>
+            <span class="tree-name">{{ node.name }}</span>
           </div>
         </div>
         <div class="preview">

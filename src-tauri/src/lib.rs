@@ -319,11 +319,46 @@ fn list_dirs(path: String) -> Vec<DirEntry> {
     dirs
 }
 
+/// Tree roots: drive letters on Windows, / and /Volumes on macOS.
+#[tauri::command]
+fn list_roots() -> Vec<DirEntry> {
+    let mut roots = Vec::new();
+    #[cfg(windows)]
+    {
+        for letter in b'A'..=b'Z' {
+            let path = format!("{}:\\", letter as char);
+            if std::path::Path::new(&path).is_dir() {
+                roots.push(DirEntry {
+                    name: path.clone(),
+                    path,
+                    has_children: true,
+                });
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        roots.push(DirEntry {
+            name: "/".into(),
+            path: "/".into(),
+            has_children: true,
+        });
+        if std::path::Path::new("/Volumes").is_dir() {
+            roots.push(DirEntry {
+                name: "Volumes".into(),
+                path: "/Volumes".into(),
+                has_children: true,
+            });
+        }
+    }
+    roots
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![scan_folder, read_detail, list_dirs])
+        .invoke_handler(tauri::generate_handler![scan_folder, read_detail, list_dirs, list_roots])
         .run(tauri::generate_context!())
         .expect("error while running ShutterTidy");
 }
