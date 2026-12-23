@@ -85,7 +85,8 @@ impl ExifTool {
                 "-FileModifyDate",
                 "--",
             ])
-            .args(paths)
+            // ExifTool on Windows wants forward slashes, UNC paths included
+            .args(paths.iter().map(|p| p.replace('\\', "/")))
             .stdin(Stdio::null())
             .stderr(Stdio::piped())
             .output();
