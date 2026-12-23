@@ -67,11 +67,6 @@ fn time_from_filename(name: &str) -> Option<String> {
                     }
                 }
             }
-            done += chunk.len();
-            let _ = app.emit(
-                "scan-progress",
-                ScanProgress { phase: "metadata".into(), done, total },
-            );
         }
     }
     // 微信图片_YYYYMMDDHHMMSS, Screenshot_YYYYMMDD-HHMMSS, IMG_YYYYMMDD_HHMMSS ...
@@ -210,6 +205,11 @@ fn fill_metadata(app: &tauri::AppHandle, files: &mut [ScannedFile]) {
                     by_path.insert(source.replace('\\', "/"), item);
                 }
             }
+            done += chunk.len();
+            let _ = app.emit(
+                "scan-progress",
+                ScanProgress { phase: "metadata".into(), done, total },
+            );
         }
     }
 
