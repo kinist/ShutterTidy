@@ -125,6 +125,8 @@ const ICONS: Record<string, string> = {
     '<svg viewBox="0 0 24 24" fill="none" stroke="#4a9eff" stroke-width="1.8"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>',
   pictures:
     '<svg viewBox="0 0 24 24" fill="none" stroke="#2fbf71" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M3 17l5-4 4 3 4-4 5 5"/></svg>',
+  icloud:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="#4a9eff" stroke-width="1.8"><path d="M7 18a4 4 0 1 1 .6-7.96A5.5 5.5 0 0 1 18.3 12 3.5 3.5 0 0 1 17.5 18z"/></svg>',
   network:
     '<svg viewBox="0 0 24 24" fill="none" stroke="#4a9eff" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg>',
   computer:
@@ -166,8 +168,10 @@ async function initTree() {
   const nodes: DirNode[] = [];
   let headerShown = "";
   for (const r of roots) {
-    const section = ["thispc", "network", "linux"].includes(r.kind)
-      ? ""
+    const section = ["thispc", "network", "linux", "drive", "icloud"].includes(
+      r.kind,
+    )
+      ? "位置"
       : "快速访问";
     if (section && section !== headerShown) {
       nodes.push({

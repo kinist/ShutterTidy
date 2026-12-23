@@ -436,7 +436,10 @@ fn list_roots() -> Vec<DirEntry> {
             ("文档", "Documents", "documents"),
             ("图片", "Pictures", "pictures"),
             ("音乐", "Music", "music"),
+            #[cfg(windows)]
             ("视频", "Videos", "videos"),
+            #[cfg(not(windows))]
+            ("视频", "Movies", "videos"),
         ] {
             let path = home.join(sub);
             if path.is_dir() {
@@ -449,12 +452,48 @@ fn list_roots() -> Vec<DirEntry> {
             }
         }
     }
+    #[cfg(windows)]
     roots.push(DirEntry {
         name: "此电脑".into(),
         path: "thispc://".into(),
         has_children: true,
         kind: "thispc".into(),
     });
+    #[cfg(not(windows))]
+    {
+        // Finder sidebar "Locations": this Mac, mounted volumes, iCloud
+        roots.push(DirEntry {
+            name: "Macintosh HD".into(),
+            path: "/".into(),
+            has_children: true,
+            kind: "drive".into(),
+        });
+        if let Ok(entries) = std::fs::read_dir("/Volumes") {
+            for entry in entries.filter_map(|e| e.ok()) {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name == "Macintosh HD" {
+                    continue;
+                }
+                roots.push(DirEntry {
+                    name,
+                    path: entry.path().to_string_lossy().into_owned(),
+                    has_children: true,
+                    kind: "drive".into(),
+                });
+            }
+        }
+        if let Some(home) = &home {
+            let icloud = home.join("Library/Mobile Documents/com~apple~CloudDocs");
+            if icloud.is_dir() {
+                roots.push(DirEntry {
+                    name: "iCloud Drive".into(),
+                    path: icloud.to_string_lossy().into_owned(),
+                    has_children: true,
+                    kind: "icloud".into(),
+                });
+            }
+        }
+    }
     #[cfg(windows)]
     {
         roots.push(DirEntry {
