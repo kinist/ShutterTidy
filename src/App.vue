@@ -108,16 +108,32 @@ interface DirNode {
   name: string;
   path: string;
   hasChildren: boolean;
+  kind: string;
   depth: number;
   expanded: boolean;
   loaded: boolean;
 }
 
+const ICONS: Record<string, string> = {
+  folder:
+    '<svg viewBox="0 0 24 24" fill="#f7c948"><path d="M3 5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  drive:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="#8a94a6" stroke-width="1.8"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="17.5" cy="14.5" r="1" fill="#8a94a6"/></svg>',
+  desktop:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="#4a9eff" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg>',
+  documents:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="#4a9eff" stroke-width="1.8"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>',
+  pictures:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="#2fbf71" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M3 17l5-4 4 3 4-4 5 5"/></svg>',
+  downloads:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="#4a9eff" stroke-width="1.8"><path d="M12 3v11M7 10l5 5 5-5M4 20h16"/></svg>',
+};
+
 const treeRoot = ref("");
 const treeNodes = ref<DirNode[]>([]);
 
 async function loadChildren(node: DirNode): Promise<DirNode[]> {
-  const dirs = await invoke<{ name: string; path: string; hasChildren: boolean }[]>(
+  const dirs = await invoke<{ name: string; path: string; hasChildren: boolean; kind: string }[]>(
     "list_dirs",
     { path: node.path },
   );
@@ -130,15 +146,28 @@ async function loadChildren(node: DirNode): Promise<DirNode[]> {
 }
 
 async function initTree() {
-  const roots = await invoke<{ name: string; path: string; hasChildren: boolean }[]>(
+  const roots = await invoke<{ name: string; path: string; hasChildren: boolean; kind: string }[]>(
     "list_roots",
   );
-  treeNodes.value = roots.map((r) => ({
-    ...r,
-    depth: 0,
-    expanded: false,
-    loaded: false,
-  }));
+  const nodes: DirNode[] = [];
+  let headerShown = "";
+  for (const r of roots) {
+    const section = r.kind === "drive" ? "此电脑" : "快速访问";
+    if (section !== headerShown) {
+      nodes.push({
+        name: section,
+        path: `header:${section}`,
+        hasChildren: false,
+        kind: "header",
+        depth: 0,
+        expanded: false,
+        loaded: true,
+      });
+      headerShown = section;
+    }
+    nodes.push({ ...r, depth: 0, expanded: false, loaded: false });
+  }
+  treeNodes.value = nodes;
 }
 
 onMounted(initTree);
@@ -367,15 +396,16 @@ function formatSize(bytes: number): string {
             v-for="node in treeNodes"
             :key="node.path"
             class="tree-node"
-            :class="{ active: folder === node.path }"
+            :class="{ active: folder === node.path, 'tree-header': node.kind === 'header' }"
             :style="{ paddingLeft: `${8 + node.depth * 16}px` }"
             :title="node.path"
-            @click="openNode(node)"
+            @click="node.kind !== 'header' && openNode(node)"
           >
             <span
               class="tree-arrow"
               @click.stop="node.hasChildren && toggleNode(node)"
             >{{ node.hasChildren ? (node.expanded ? "▾" : "▸") : "" }}</span>
+            <span class="tree-icon" v-html="ICONS[node.kind] ?? ICONS.folder"></span>
             <span class="tree-name">{{ node.name }}</span>
           </div>
         </div>
@@ -518,6 +548,14 @@ function formatSize(bytes: number): string {
 .tree-node.active { background: var(--accent-soft); color: var(--accent); }
 .tree-arrow { flex: none; width: 14px; text-align: center; color: var(--muted); font-size: 11px; }
 .tree-name { overflow: hidden; text-overflow: ellipsis; }
+.tree-icon { flex: none; width: 18px; height: 18px; display: inline-flex; }
+.tree-icon svg { width: 18px; height: 18px; }
+.tree-header {
+  color: var(--muted); font-size: 12px; font-weight: 600;
+  cursor: default; padding-top: 10px;
+}
+.tree-header:hover { background: transparent; }
+.tree-header .tree-arrow, .tree-header .tree-icon { display: none; }
 .left .preview {
   height: 220px; flex: none; border-top: 1px solid var(--border);
   background: var(--panel-2); display: flex; align-items: center; justify-content: center;

@@ -293,6 +293,7 @@ struct DirEntry {
     name: String,
     path: String,
     has_children: bool,
+    kind: String,
 }
 
 /// Immediate subdirectories of a folder, for the navigation tree.
@@ -324,25 +325,49 @@ fn list_dirs(path: String) -> Vec<DirEntry> {
             name,
             path: child_path.to_string_lossy().into_owned(),
             has_children,
+            kind: "folder".into(),
         });
     }
     dirs.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     dirs
 }
 
-/// Tree roots: drive letters on Windows, / and /Volumes on macOS.
+/// Tree roots: quick access folders, then drive letters on Windows,
+/// / and /Volumes on macOS.
 #[tauri::command]
 fn list_roots() -> Vec<DirEntry> {
     let mut roots = Vec::new();
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(std::path::PathBuf::from);
+    if let Some(home) = home {
+        for (label, sub, kind) in [
+            ("桌面", "Desktop", "desktop"),
+            ("文档", "Documents", "documents"),
+            ("图片", "Pictures", "pictures"),
+            ("下载", "Downloads", "downloads"),
+        ] {
+            let path = home.join(sub);
+            if path.is_dir() {
+                roots.push(DirEntry {
+                    name: label.into(),
+                    path: path.to_string_lossy().into_owned(),
+                    has_children: true,
+                    kind: kind.into(),
+                });
+            }
+        }
+    }
     #[cfg(windows)]
     {
         for letter in b'A'..=b'Z' {
             let path = format!("{}:\\", letter as char);
             if std::path::Path::new(&path).is_dir() {
                 roots.push(DirEntry {
-                    name: path.clone(),
+                    name: format!("本地磁盘 ({}:)", letter as char),
                     path,
                     has_children: true,
+                    kind: "drive".into(),
                 });
             }
         }
@@ -353,12 +378,14 @@ fn list_roots() -> Vec<DirEntry> {
             name: "/".into(),
             path: "/".into(),
             has_children: true,
+            kind: "drive".into(),
         });
         if std::path::Path::new("/Volumes").is_dir() {
             roots.push(DirEntry {
                 name: "Volumes".into(),
                 path: "/Volumes".into(),
                 has_children: true,
+                kind: "drive".into(),
             });
         }
     }
