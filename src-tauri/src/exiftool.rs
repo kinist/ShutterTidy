@@ -30,6 +30,10 @@ fn locate() -> Option<PathBuf> {
                 .join(exe_name),
         );
     }
+    // macOS GUI apps do not inherit the shell PATH; check Homebrew locations
+    for dir in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"] {
+        candidates.push(PathBuf::from(dir).join(exe_name));
+    }
     for candidate in candidates {
         if candidate.is_file() {
             return Some(candidate);
