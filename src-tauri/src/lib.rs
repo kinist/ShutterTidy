@@ -511,16 +511,6 @@ fn list_roots() -> Vec<DirEntry> {
             has_children: true,
             kind: "network".into(),
         });
-        if std::path::Path::new("\\\\wsl.localhost").is_dir()
-            || std::path::Path::new("\\\\wsl$").is_dir()
-        {
-            roots.push(DirEntry {
-                name: "Linux".into(),
-                path: "linux://".into(),
-                has_children: true,
-                kind: "linux".into(),
-            });
-        }
     }
     roots
 }
